@@ -51,6 +51,8 @@ bench get-app https://github.com/Bitsol-AI/erpnext_fcm
 bench get-app hrms "${GITHUB_WORKSPACE}"
 
 bench setup requirements --dev
+# dropbox 11, pinned by our frappe, imports pkg_resources, which setuptools 82 removed
+bench pip install "setuptools<82"
 bench pip install firebase_admin
 bench pip install google-auth google-auth-oauthlib google-api-python-client google-apps-meet
 bench start &>> ~/frappe-bench/bench_start.log &
