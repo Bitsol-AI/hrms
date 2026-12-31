@@ -25,6 +25,7 @@ from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employe
 
 import hrms
 from hrms.api import get_current_employee_info
+from hrms.hr.doctype.attendance.attendance import get_expected_working_hours
 from hrms.hr.doctype.leave_block_list.leave_block_list import get_applicable_block_dates
 from hrms.hr.doctype.leave_ledger_entry.leave_ledger_entry import create_leave_ledger_entry
 from hrms.hr.utils import (
@@ -324,6 +325,8 @@ class LeaveApplication(Document, PWANotificationsMixin):
 					"leave_application": self.name,
 					"half_day_status": half_day_status,
 					"modify_half_day_status": modify_half_day_status,
+					# db_set skips Attendance.validate, which normally sets this
+					"expected_working_hours": get_expected_working_hours(status),
 				}
 			)
 		else:
@@ -338,6 +341,8 @@ class LeaveApplication(Document, PWANotificationsMixin):
 			doc.status = status
 			doc.half_day_status = "Present" if status == "Half Day" else None
 			doc.modify_half_day_status = 1 if status == "Half Day" else 0
+			# set here because ignore_validate skips Attendance.validate, which normally sets this
+			doc.expected_working_hours = get_expected_working_hours(status)
 			doc.flags.ignore_validate = True  # ignores check leave record validation in attendance
 			doc.insert(ignore_permissions=True)
 			doc.submit()

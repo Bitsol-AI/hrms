@@ -1296,6 +1296,58 @@ class TestLeaveApplication(FrappeTestCase):
 		self.assertEqual(attendance.leave_type, leave_type.name)
 		self.assertEqual(attendance.leave_application, leave_application.name)
 
+	def test_expected_working_hours_on_leave_days(self):
+		"""Bitsol: leave approval must not leave the default 8 expected hours on the attendance"""
+		from hrms.patches.v15_0.bitsol_set_expected_working_hours_on_leave_days import execute
+
+		make_allocation_record(from_date="2023-01-01", to_date="2023-12-31")
+		# 2nd and 3rd already have attendance, 4th and 5th get a new one
+		for date in ("2023-01-02", "2023-01-03"):
+			mark_attendance("_T-Employee-00001", date, "Absent")
+
+		applications = []
+		for from_date, to_date in (("2023-01-02", "2023-01-03"), ("2023-01-04", "2023-01-05")):
+			application = self.get_application(_test_records[0])
+			application.status = "Approved"
+			application.from_date = from_date
+			application.to_date = to_date
+			application.half_day = 1
+			application.half_day_date = to_date
+			application.description = "_Test Reason"
+			application.submit()
+			applications.append(application.name)
+
+		def get_hours():
+			return {
+				str(d.attendance_date): (d.status, d.expected_working_hours)
+				for d in frappe.get_all(
+					"Attendance",
+					filters={"leave_application": ["in", applications], "docstatus": 1},
+					fields=["attendance_date", "status", "expected_working_hours"],
+				)
+			}
+
+		expected = {
+			"2023-01-02": ("On Leave", 0),
+			"2023-01-03": ("Half Day", 4),
+			"2023-01-04": ("On Leave", 0),
+			"2023-01-05": ("Half Day", 4),
+		}
+		self.assertEqual(get_hours(), expected)
+
+		# records saved before the fix hold the default or the hours of their previous status
+		present = mark_attendance("_T-Employee-00001", "2023-01-06", "Present")
+		for old_hours in (8, 4, 0):
+			frappe.db.set_value(
+				"Attendance",
+				{"leave_application": ["in", applications]},
+				"expected_working_hours",
+				old_hours,
+			)
+			execute()
+			self.assertEqual(get_hours(), expected)
+		self.assertEqual(frappe.db.get_value("Attendance", present, "expected_working_hours"), 8)
+
 	def test_modifying_attendance_from_absent_to_half_day(self):
 		employee = get_employee()
 		leave_type = create_leave_type(
