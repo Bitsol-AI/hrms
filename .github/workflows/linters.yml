@@ -30,6 +30,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v2
+        with:
+          # The merge commit and its parents, to find the files changed by the pull request
+          fetch-depth: 2
 
       - name: Set up Python 3.10
         uses: actions/setup-python@v2
@@ -38,6 +41,9 @@ jobs:
 
       - name: Install and Run Pre-commit
         uses: pre-commit/action@v3.0.0
+        with:
+          # Older code is not formatted yet, so check only the files changed by the pull request
+          extra_args: --from-ref HEAD^1 --to-ref HEAD
 
       - name: Download Semgrep rules
         run: git clone --depth 1 https://github.com/frappe/semgrep-rules.git frappe-semgrep-rules
