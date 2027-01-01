@@ -10,6 +10,10 @@ sudo apt install libcups2-dev redis-server mariadb-client
 
 pip install frappe-bench
 
+# payments and lending have no -hotfix or -dev branches
+release_branch=${BRANCH_TO_CLONE%"-hotfix"}
+release_branch=${release_branch%"-dev"}
+
 git clone https://github.com/Bitsol-Technologies/frappe --branch "$BRANCH_TO_CLONE" --depth 1
 bench init --skip-assets --frappe-path ~/frappe --python "$(which python)" frappe-bench
 
@@ -43,9 +47,9 @@ sed -i 's/schedule:/# schedule:/g' Procfile
 sed -i 's/socketio:/# socketio:/g' Procfile
 sed -i 's/redis_socketio:/# redis_socketio:/g' Procfile
 
-bench get-app payments --branch ${BRANCH_TO_CLONE%"-hotfix"}
+bench get-app payments --branch "$release_branch"
 bench get-app https://github.com/Bitsol-Technologies/erpnext --branch "$BRANCH_TO_CLONE" --resolve-deps
-bench get-app https://github.com/frappe/lending --branch ${BRANCH_TO_CLONE%"-hotfix"}
+bench get-app https://github.com/frappe/lending --branch "$release_branch"
 # hrms imports fcm_notification for push notifications
 bench get-app https://github.com/Bitsol-AI/erpnext_fcm
 bench get-app hrms "${GITHUB_WORKSPACE}"
