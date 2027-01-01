@@ -58,7 +58,7 @@ class InterviewFeedback(Document):
 		total_rating = 0
 		valid_ratings_count = 0
 		for d in self.skill_assessment:
-			if d.rating and d.rating.isdigit():  # Ensure it's a digit before converting
+			if d.rating not in (None, ""):
 				total_rating += flt(d.rating)
 				valid_ratings_count += 1
 
