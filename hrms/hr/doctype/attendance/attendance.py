@@ -37,6 +37,17 @@ class OverlappingShiftAttendanceError(frappe.ValidationError):
 	pass
 
 
+def get_expected_working_hours(status: str) -> float | None:
+	"""Bitsol: hours an employee is expected to work on a day with this attendance status"""
+	if status in ("Present", "Absent"):
+		return WORKING_HOURS
+	if status == "Half Day":
+		return WORKING_HOURS / 2
+	if status == "On Leave":
+		return 0
+	return None
+
+
 class Attendance(Document):
 	def before_insert(self):
 		if self.half_day_status == "":
@@ -59,14 +70,7 @@ class Attendance(Document):
 		Sets the expected_working_hours field in the Attendance document
 		based on the status field before saving.
 		"""
-		if self.status in ["Present", "Absent"]:
-			self.expected_working_hours = WORKING_HOURS  # Default for Present
-		elif self.status == "Half Day":
-			self.expected_working_hours = WORKING_HOURS / 2  # Default for Half Day
-		elif self.status == "On Leave":
-			self.expected_working_hours = 0  # Default for Leave or Absent
-		else:
-			self.expected_working_hours = None
+		self.expected_working_hours = get_expected_working_hours(self.status)
 
 	def on_cancel(self):
 		self.unlink_attendance_from_checkins()

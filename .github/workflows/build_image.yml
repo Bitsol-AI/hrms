@@ -11,6 +11,8 @@ on:
 jobs:
   build:
     name: Build
+    # Builds Frappe's upstream apps, so skip it on forks
+    if: github.repository_owner == 'frappe'
     runs-on: ubuntu-latest
 
     strategy:

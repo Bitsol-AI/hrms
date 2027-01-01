@@ -7,6 +7,8 @@ on:
 jobs:
   release:
     name: Release
+    # Needs Frappe's own release credentials, so skip it on forks
+    if: github.repository_owner == 'frappe'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Entire Repository
