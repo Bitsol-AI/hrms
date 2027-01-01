@@ -133,6 +133,9 @@ jobs:
           bench -v setup env
           bench pip install -e ./apps/erpnext
           bench pip install -e ./apps/hrms
+          # Needed to import hrms, see install.sh
+          bench pip install -e ./apps/fcm_notification
+          bench pip install -e ./apps/frappe "setuptools<82" firebase_admin google-apps-meet
           bench start &>> ~/frappe-bench/bench_start.log &
 
           bench --site test_site migrate
