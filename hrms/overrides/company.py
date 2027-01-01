@@ -126,7 +126,11 @@ def validate_default_accounts(doc, method=None):
 				)
 			)
 
-		if get_account_currency(doc.default_payroll_payable_account) != doc.default_currency:
+		# ERPNext moves the accounts to the new currency after this, when a company without transactions changes it
+		if get_account_currency(doc.default_payroll_payable_account) not in (
+			doc.default_currency,
+			doc.get("previous_default_currency"),
+		):
 			frappe.throw(
 				_(
 					"The currency of {0} should be same as the company's default currency. Please select another account."
