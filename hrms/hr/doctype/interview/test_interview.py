@@ -5,6 +5,7 @@ from unittest.mock import patch
 import frappe
 from frappe import _
 from frappe.core.doctype.user_permission.test_user_permission import create_user
+from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, get_time, getdate, nowtime
 
@@ -22,6 +23,14 @@ from hrms.tests.test_utils import create_email_template
 
 
 class TestInterview(FrappeTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# the reminders read this field, which exists on our sites only as a custom field
+		create_custom_field(
+			"Employee", {"fieldname": "custom_slack_user_id", "fieldtype": "Data", "label": "Slack User ID"}
+		)
+
 	def test_validations_for_designation(self):
 		job_applicant = create_job_applicant()
 		interview = create_interview_and_dependencies(
