@@ -823,6 +823,7 @@ class TestLeaveApplication(FrappeTestCase):
 			from_date="2013-03-04",
 			to_date="2013-03-06",
 			company="_Test Company",
+			description="_Test Reason",
 			status="Open",
 		).insert()
 

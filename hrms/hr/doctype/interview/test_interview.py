@@ -5,6 +5,7 @@ from unittest.mock import patch
 import frappe
 from frappe import _
 from frappe.core.doctype.user_permission.test_user_permission import create_user
+from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, get_time, getdate, nowtime
 
@@ -22,6 +23,14 @@ from hrms.tests.test_utils import create_email_template
 
 
 class TestInterview(FrappeTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# the reminders read this field, which exists on our sites only as a custom field
+		create_custom_field(
+			"Employee", {"fieldname": "custom_slack_user_id", "fieldtype": "Data", "label": "Slack User ID"}
+		)
+
 	def test_validations_for_designation(self):
 		job_applicant = create_job_applicant()
 		interview = create_interview_and_dependencies(
@@ -71,16 +80,17 @@ class TestInterview(FrappeTestCase):
 		job_applicant = create_job_applicant()
 		scheduled_on = (datetime.datetime.now() + datetime.timedelta(minutes=10)).strftime("%Y-%m-%d")
 
-		interview = create_interview_and_dependencies(job_applicant.name, scheduled_on=scheduled_on)
+		create_interview_and_dependencies(job_applicant.name, scheduled_on=scheduled_on)
 
-		frappe.db.sql("DELETE FROM `tabEmail Queue`")
+		frappe.db.delete("Email Queue")
+
+		frappe.db.set_single_value("HR Settings", "send_interview_reminder", 0)
 		send_interview_reminder()
+		self.assertFalse(is_email_queued("Subject: Interview Reminder"))
 
-		interview.reload()
-
-		# the candidate gets a separate reminder
-		messages = frappe.get_all("Email Queue", pluck="message")
-		self.assertTrue(any("Subject: Interview Reminder" in message for message in messages))
+		frappe.db.set_single_value("HR Settings", "send_interview_reminder", 1)
+		send_interview_reminder()
+		self.assertTrue(is_email_queued("Subject: Interview Reminder"))
 
 	def test_notification_for_feedback_submission(self):
 		from hrms.hr.doctype.interview.interview import send_daily_feedback_reminder
@@ -93,10 +103,16 @@ class TestInterview(FrappeTestCase):
 			job_applicant.name, scheduled_on=scheduled_on, status="Under Review"
 		)
 
-		send_daily_feedback_reminder()
+		# creating the interviewers also queues welcome emails
+		frappe.db.delete("Email Queue")
 
-		email_queue = frappe.db.sql("""select * from `tabEmail Queue`""", as_dict=True)
-		self.assertTrue("Subject: Interview Feedback Reminder" in email_queue[0].message)
+		frappe.db.set_single_value("HR Settings", "send_interview_feedback_reminder", 0)
+		send_daily_feedback_reminder()
+		self.assertFalse(is_email_queued("Subject: Interview Feedback Reminder"))
+
+		frappe.db.set_single_value("HR Settings", "send_interview_feedback_reminder", 1)
+		send_daily_feedback_reminder()
+		self.assertTrue(is_email_queued("Subject: Interview Feedback Reminder"))
 
 	def test_get_interview_details_for_applicant_dashboard(self):
 		job_applicant = create_job_applicant()
@@ -244,6 +260,10 @@ def create_interview_type(name="test_interview_type"):
 		doc.save()
 
 		return doc.name
+
+
+def is_email_queued(subject):
+	return any(subject in message for message in frappe.get_all("Email Queue", pluck="message"))
 
 
 def setup_reminder_settings():
