@@ -69,3 +69,4 @@ hrms.patches.v16_0.rename_employee_profile_island
 hrms.patches.v16_0.remove_shift_request_submit_from_ess
 hrms.patches.v16_0.restrict_employee_ctc
 hrms.patches.v16_0.bitsol_expense_claim_level1_custom_perms
+hrms.patches.v16_0.bitsol_fill_custom_perm_gaps
