@@ -30,6 +30,18 @@ class TrainingFeedback(Document):
 		if emp_event_details.attendance == "Absent":
 			frappe.throw(_("Feedback cannot be recorded for an absent Employee."))
 
+		self.set_courses()
+
+	def set_courses(self):
+		# a training event can have several courses
+		courses = frappe.get_all(
+			"Training Event Courses",
+			filters={"parent": self.training_event, "parenttype": "Training Event"},
+			pluck="course",
+			order_by="idx",
+		)
+		self.course = ", ".join(course for course in courses if course)
+
 	def on_submit(self):
 		employee = frappe.db.get_value(
 			"Training Event Employee", {"parent": self.training_event, "employee": self.employee}
