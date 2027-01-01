@@ -71,16 +71,17 @@ class TestInterview(FrappeTestCase):
 		job_applicant = create_job_applicant()
 		scheduled_on = (datetime.datetime.now() + datetime.timedelta(minutes=10)).strftime("%Y-%m-%d")
 
-		interview = create_interview_and_dependencies(job_applicant.name, scheduled_on=scheduled_on)
+		create_interview_and_dependencies(job_applicant.name, scheduled_on=scheduled_on)
 
-		frappe.db.sql("DELETE FROM `tabEmail Queue`")
+		frappe.db.delete("Email Queue")
+
+		frappe.db.set_single_value("HR Settings", "send_interview_reminder", 0)
 		send_interview_reminder()
+		self.assertFalse(is_email_queued("Subject: Interview Reminder"))
 
-		interview.reload()
-
-		# the candidate gets a separate reminder
-		messages = frappe.get_all("Email Queue", pluck="message")
-		self.assertTrue(any("Subject: Interview Reminder" in message for message in messages))
+		frappe.db.set_single_value("HR Settings", "send_interview_reminder", 1)
+		send_interview_reminder()
+		self.assertTrue(is_email_queued("Subject: Interview Reminder"))
 
 	def test_notification_for_feedback_submission(self):
 		from hrms.hr.doctype.interview.interview import send_daily_feedback_reminder
@@ -93,10 +94,16 @@ class TestInterview(FrappeTestCase):
 			job_applicant.name, scheduled_on=scheduled_on, status="Under Review"
 		)
 
-		send_daily_feedback_reminder()
+		# creating the interviewers also queues welcome emails
+		frappe.db.delete("Email Queue")
 
-		email_queue = frappe.db.sql("""select * from `tabEmail Queue`""", as_dict=True)
-		self.assertTrue("Subject: Interview Feedback Reminder" in email_queue[0].message)
+		frappe.db.set_single_value("HR Settings", "send_interview_feedback_reminder", 0)
+		send_daily_feedback_reminder()
+		self.assertFalse(is_email_queued("Subject: Interview Feedback Reminder"))
+
+		frappe.db.set_single_value("HR Settings", "send_interview_feedback_reminder", 1)
+		send_daily_feedback_reminder()
+		self.assertTrue(is_email_queued("Subject: Interview Feedback Reminder"))
 
 	def test_get_interview_details_for_applicant_dashboard(self):
 		job_applicant = create_job_applicant()
@@ -244,6 +251,10 @@ def create_interview_type(name="test_interview_type"):
 		doc.save()
 
 		return doc.name
+
+
+def is_email_queued(subject):
+	return any(subject in message for message in frappe.get_all("Email Queue", pluck="message"))
 
 
 def setup_reminder_settings():
