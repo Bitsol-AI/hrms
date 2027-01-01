@@ -12,11 +12,14 @@
   "employee",
   "employee_name",
   "employee_user",
+  "company",
   "col_break_1",
   "from_date",
   "to_date",
   "half_day",
   "half_day_date",
+  "shift",
+  "include_holidays",
   "section_whf_2",
   "approver_id",
   "approver",
@@ -169,12 +172,35 @@
    "fieldname": "employee_user",
    "fieldtype": "Data",
    "label": "Employee User"
+  },
+  {
+   "fetch_from": "employee.company",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1,
+   "remember_last_selected_value": 1
+  },
+  {
+   "fieldname": "shift",
+   "fieldtype": "Link",
+   "label": "Shift",
+   "options": "Shift Type",
+   "description": "Shift set on the Work From Home attendance. Leave empty to mark attendance without a shift."
+  },
+  {
+   "default": "0",
+   "fieldname": "include_holidays",
+   "fieldtype": "Check",
+   "label": "Include Holidays",
+   "description": "Also mark Work From Home attendance on holidays."
   }
  ],
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-16 12:00:00.000000",
+ "modified": "2027-01-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "HR",
  "name": "Work From Home",

@@ -2,6 +2,32 @@
 // For license information, please see license.txt
 
 frappe.ui.form.on("Work From Home", {
+	refresh(frm) {
+		frm.trigger("show_attendance_warnings");
+	},
+
+	// Same preview as Attendance Request: which days approval will skip or overwrite
+	show_attendance_warnings(frm) {
+		if (frm.is_new() || frm.doc.docstatus !== 0) return;
+		frm.dashboard.clear_headline();
+		frm.call("get_attendance_warnings").then((r) => {
+			if (r.message?.length) {
+				frm.dashboard.reset();
+				frm.dashboard.add_section(
+					frappe.render_template("wfh_attendance_warnings", {
+						warnings: r.message || [],
+					}),
+					__("Attendance Warnings"),
+				);
+				frm.dashboard.show();
+			}
+		});
+	},
+
+	include_holidays(frm) {
+		frm.trigger("calculate_total_days");
+	},
+
 	after_save(frm) {
 		// Share the document with the approver once it has been requested
 		if (frm.doc.status === "Requested" && frm.doc.approver_id) {
@@ -107,6 +133,7 @@ frappe.ui.form.on("Work From Home", {
 					to_date: frm.doc.to_date,
 					half_day: frm.doc.half_day,
 					half_day_date: frm.doc.half_day_date,
+					include_holidays: frm.doc.include_holidays,
 				},
 				callback: function (r) {
 					if (r && r.message) {

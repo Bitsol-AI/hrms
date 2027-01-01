@@ -22,6 +22,7 @@
   "company",
   "department",
   "attendance_request",
+  "work_from_home",
   "expected_working_hours",
   "custom_employee_user",
   "half_day_status",
@@ -171,6 +172,14 @@
    "read_only": 1
   },
   {
+   "fieldtype": "Link",
+   "no_copy": 1,
+   "read_only": 1,
+   "fieldname": "work_from_home",
+   "label": "Work From Home",
+   "options": "Work From Home"
+  },
+  {
    "fieldname": "amended_from",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
@@ -279,7 +288,7 @@
  "idx": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-11-16 12:00:00.000000",
+ "modified": "2027-01-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "HR",
  "name": "Attendance",

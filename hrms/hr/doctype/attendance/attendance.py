@@ -63,7 +63,7 @@ class Attendance(Document):
 		Sets the expected_working_hours field in the Attendance document
 		based on the status field before saving.
 		"""
-		if self.status in ["Present", "Absent"]:
+		if self.status in ["Present", "Absent", "Work From Home"]:
 			self.expected_working_hours = WORKING_HOURS  # Default for Present
 		elif self.status == "Half Day":
 			self.expected_working_hours = WORKING_HOURS / 2  # Default for Half Day
