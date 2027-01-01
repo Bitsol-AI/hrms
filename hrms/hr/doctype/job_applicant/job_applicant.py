@@ -295,6 +295,15 @@ def get_applicant_to_hire_percentage():
 	total_applicants = frappe.db.count("Job Applicant")
 	total_hired = frappe.db.count("Job Applicant", filters={"status": "Accepted"})
 
+	# accepting an offer makes the applicant Active, but so does clearing an interview
+	accepted_offers = frappe.get_all(
+		"Job Offer", filters={"status": "Accepted", "docstatus": 1}, pluck="job_applicant"
+	)
+	if accepted_offers:
+		total_hired += frappe.db.count(
+			"Job Applicant", filters={"status": "Active", "name": ["in", accepted_offers]}
+		)
+
 	return {
 		"value": flt(total_hired) / flt(total_applicants) * 100 if total_applicants else 0,
 		"fieldtype": "Percent",
