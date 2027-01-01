@@ -1460,6 +1460,7 @@ class TestLeaveApplication(FrappeTestCase):
 			to_date=previous_month_start,
 			posting_date=previous_month_end,
 			status="Approved",
+			description="_Test Reason",
 		)
 		doc.save()
 		doc.submit()

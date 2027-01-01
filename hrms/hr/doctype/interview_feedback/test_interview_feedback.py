@@ -28,7 +28,7 @@ class TestInterviewFeedback(FrappeTestCase):
 		create_skill_set(["Leadership"])
 
 		interview_feedback = create_interview_feedback(interview.name, interviewer, skill_ratings)
-		interview_feedback.append("skill_assessment", {"skill": "Leadership", "rating": 0.8})
+		interview_feedback.append("skill_assessment", {"skill": "Leadership", "rating": "4"})
 		frappe.set_user(interviewer)
 
 		self.assertRaises(frappe.ValidationError, interview_feedback.save)
@@ -84,6 +84,7 @@ def create_interview_feedback(interview, interviewer, skills_ratings):
 	interview_feedback.interview = interview
 	interview_feedback.interviewer = interviewer
 	interview_feedback.result = "Cleared"
+	interview_feedback.feedback = "_Test Feedback"
 
 	for rating in skills_ratings:
 		interview_feedback.append("skill_assessment", rating)
@@ -95,9 +96,7 @@ def create_interview_feedback(interview, interviewer, skills_ratings):
 
 
 def get_skills_rating(interview_round):
-	import random
-
 	skills = frappe.get_all("Expected Skill Set", filters={"parent": interview_round}, fields=["skill"])
-	for d in skills:
-		d["rating"] = random.random()
+	for i, d in enumerate(skills):
+		d["rating"] = ("3.5", "4")[i % 2]
 	return skills

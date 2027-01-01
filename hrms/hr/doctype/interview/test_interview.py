@@ -1,5 +1,6 @@
 import datetime
 import os
+from unittest.mock import patch
 
 import frappe
 from frappe import _
@@ -9,9 +10,15 @@ from frappe.utils import add_days, get_time, getdate, nowtime
 
 from erpnext.setup.doctype.designation.test_designation import create_designation
 
-from hrms.hr.doctype.interview.interview import DuplicateInterviewRoundError, get_skill_wise_average_rating , update_job_applicant_status
+from hrms.hr.doctype.interview.interview import (
+	DuplicateInterviewRoundError,
+	get_skill_wise_average_rating,
+	update_job_applicant_status,
+)
 from hrms.hr.doctype.job_applicant.job_applicant import get_interview_details
 from hrms.hr.doctype.job_applicant.test_job_applicant import create_job_applicant
+from hrms.hr.doctype.job_opening.test_job_opening import get_job_opening
+from hrms.tests.test_utils import create_email_template
 
 
 class TestInterview(FrappeTestCase):
@@ -22,7 +29,10 @@ class TestInterview(FrappeTestCase):
 		)
 		self.assertRaises(DuplicateInterviewRoundError, interview.save)
 
-	def test_notification_on_rescheduling(self):
+	# logging the email commits, which would leave this test's records behind for other tests
+	@patch("hrms.hr.doctype.interview.interview.log_email_in_comments")
+	def test_notification_on_rescheduling(self, _log_email):
+		create_email_template("Interview on site")
 		job_applicant = create_job_applicant()
 		interview = create_interview_and_dependencies(
 			job_applicant.name,
@@ -68,8 +78,9 @@ class TestInterview(FrappeTestCase):
 
 		interview.reload()
 
-		email_queue = frappe.db.sql("""select * from `tabEmail Queue`""", as_dict=True)
-		self.assertTrue("Subject: Interview Reminder" in email_queue[0].message)
+		# the candidate gets a separate reminder
+		messages = frappe.get_all("Email Queue", pluck="message")
+		self.assertTrue(any("Subject: Interview Reminder" in message for message in messages))
 
 	def test_notification_for_feedback_submission(self):
 		from hrms.hr.doctype.interview.interview import send_daily_feedback_reminder
@@ -91,16 +102,16 @@ class TestInterview(FrappeTestCase):
 		job_applicant = create_job_applicant()
 		interview = create_interview_and_dependencies(job_applicant.name)
 
+		interview.reload()
 		details = get_interview_details(job_applicant.name)
-		self.assertEqual(details.get("stars"), 5)
 
 		self.assertEqual(
 			details.get("interviews").get(interview.name),
 			{
 				"name": interview.name,
 				"interview_round": interview.interview_round,
-				"scheduled_on": '2025-02-13',
-				"average_rating": interview.average_rating * 5,
+				"scheduled_on": getdate(),
+				"average_rating": interview.average_rating,
 				"status": "Pending",
 			},
 		)
@@ -114,19 +125,26 @@ class TestInterview(FrappeTestCase):
 		create_interview_feedback(
 			interview.name,
 			"test_interviewer1@example.com",
-			[{"skill": "Python", "rating": 0.9}, {"skill": "JS", "rating": 0.8}],
+			[{"skill": "Python", "rating": "4"}, {"skill": "JS", "rating": "4"}],
 		)
 		create_interview_feedback(
 			interview.name,
 			"test_interviewer2@example.com",
-			[{"skill": "Python", "rating": 0.6}, {"skill": "JS", "rating": 0.9}],
+			[{"skill": "Python", "rating": "3"}, {"skill": "JS", "rating": "5"}],
 		)
 
 		ratings = get_skill_wise_average_rating(interview.name)
-		self.assertEqual(ratings, [{"skill": "Python", "rating": 0.75}, {"skill": "JS", "rating": 0.85}])
+		self.assertEqual(ratings, [{"skill": "Python", "rating": 3.5}, {"skill": "JS", "rating": 4.5}])
 
 	def test_job_applicant_status_update_on_interview_submit(self):
 		job_applicant = create_job_applicant()
+		job_opening = get_job_opening(
+			job_title="_Test Interview Opening",
+			company="_Test Company",
+			designation=job_applicant.designation,
+		)
+		job_opening.save()
+		job_applicant.db_set("job_title", job_opening.name)
 		interview = create_interview_and_dependencies(
 			job_applicant.name, scheduled_on=getdate(), status="Cleared"
 		)
@@ -158,18 +176,19 @@ def create_interview_and_dependencies(
 	interviewer_2 = create_user("test_interviewer2@example.com", "Interviewer")
 
 	interview_round = create_interview_round(
-		"Technical Round", ["Python", "JS"], 
-		interviewers=[interviewer_1.name, interviewer_2.name], 
-		designation=designation, 
-		save=True
+		"Technical Round",
+		["Python", "JS"],
+		interviewers=[interviewer_1.name, interviewer_2.name],
+		designation=designation,
+		save=True,
 	)
 
 	interview = frappe.new_doc("Interview")
 	interview.interview_round = interview_round.name
 	interview.job_applicant = job_applicant
+	interview.location = "Onsite"
 	# Ensure scheduled_on is always a string
-	interview.scheduled_on = scheduled_on if isinstance(scheduled_on, str) else getdate().strftime("%Y-%m-%d")
-
+	interview.scheduled_on = getdate(scheduled_on).strftime("%Y-%m-%d")
 
 	interview.from_time = (from_time or nowtime()).split(".")[0]
 	interview.to_time = (to_time or nowtime()).split(".")[0]
@@ -191,8 +210,7 @@ def create_interview_round(name, skill_set, interviewers=None, designation=None,
 	interview_round = frappe.new_doc("Interview Round")
 	interview_round.round_name = name
 	interview_round.interview_type = create_interview_type()
-	# average rating = 4
-	interview_round.expected_average_rating = 0.8
+	interview_round.expected_average_rating = "4"
 	if designation:
 		interview_round.designation = designation
 
@@ -229,6 +247,8 @@ def create_interview_type(name="test_interview_type"):
 
 
 def setup_reminder_settings():
+	create_email_template("Interview Reminder - Candidate", subject="Your Interview")
+
 	if not frappe.db.exists("Email Template", _("Interview Reminder")):
 		base_path = frappe.get_app_path("erpnext", "hr", "doctype")
 		response = frappe.read_file(

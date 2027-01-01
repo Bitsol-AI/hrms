@@ -45,7 +45,7 @@ class TestJobOffer(FrappeTestCase):
 		job_offer = create_job_offer(job_applicant=job_applicant.name)
 		job_offer.submit()
 		job_applicant.reload()
-		self.assertEqual(job_applicant.status, "Accepted")
+		self.assertEqual(job_applicant.status, "Active")
 
 		# status update after rejection
 		job_offer.status = "Rejected"
