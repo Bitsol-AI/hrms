@@ -102,6 +102,53 @@ class TestWorkFromHome(HRMSTestSuite):
 		self.assertRaises(frappe.ValidationError, wfh.submit)
 
 
+class TestWorkFromHomeBackfill(HRMSTestSuite):
+	"""hrms.patches.v16_0.bitsol_backfill_wfh_attendance_current_year"""
+
+	def setUp(self):
+		self.employee = frappe.get_doc("Employee", "_T-Employee-00001")
+		frappe.db.delete("Holiday", {"parent": HOLIDAY_LIST})
+
+	def approved_without_attendance(self, from_date, to_date):
+		"""An approved request as it looked before approval marked attendance."""
+		wfh = make_wfh(self.employee.name, from_date, to_date)
+		frappe.db.delete("Attendance", {"work_from_home": wfh.name})
+		return wfh
+
+	def count(self, wfh):
+		return frappe.db.count("Attendance", {"work_from_home": wfh.name, "docstatus": 1})
+
+	def test_backfills_current_year_only(self):
+		from hrms.patches.v16_0.bitsol_backfill_wfh_attendance_current_year import execute
+
+		today = getdate()
+		this_year = self.approved_without_attendance(
+			getdate(f"{today.year}-06-01"), getdate(f"{today.year}-06-02")
+		)
+		last_year = self.approved_without_attendance(
+			getdate(f"{today.year - 1}-03-01"), getdate(f"{today.year - 1}-03-02")
+		)
+
+		execute()
+		self.assertEqual(self.count(this_year), 2)
+		self.assertEqual(self.count(last_year), 0)
+
+		# running it again changes nothing
+		execute()
+		self.assertEqual(self.count(this_year), 2)
+
+	def test_backfill_clips_request_to_the_year(self):
+		from hrms.patches.v16_0.bitsol_backfill_wfh_attendance_current_year import execute
+
+		today = getdate()
+		jan_1 = getdate(f"{today.year}-01-01")
+		wfh = self.approved_without_attendance(add_days(jan_1, -1), jan_1)
+
+		execute()
+		dates = frappe.get_all("Attendance", {"work_from_home": wfh.name}, pluck="attendance_date")
+		self.assertEqual(dates, [jan_1])
+
+
 def make_wfh(employee, from_date, to_date, status="Approved", submit=True, **kwargs):
 	wfh = frappe.get_doc(
 		{

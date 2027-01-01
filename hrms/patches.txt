@@ -70,3 +70,4 @@ hrms.patches.v16_0.remove_shift_request_submit_from_ess
 hrms.patches.v16_0.restrict_employee_ctc
 hrms.patches.v16_0.bitsol_expense_claim_level1_custom_perms
 hrms.patches.v16_0.bitsol_fill_custom_perm_gaps
+hrms.patches.v16_0.bitsol_backfill_wfh_attendance_current_year
