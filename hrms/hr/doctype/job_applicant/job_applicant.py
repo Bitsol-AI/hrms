@@ -60,7 +60,12 @@ class JobApplicant(Document):
 				elif self.cv_reviews == "Approved":
 					self.applicant_status = "CV Accepted"
 
-			job_opening_doc = frappe.get_doc("Job Opening", self.job_title)
+			# applicants created from a referral have no job opening
+			job_opening_doc = (
+				frappe.get_doc("Job Opening", self.job_title)
+				if self.job_title
+				else frappe._dict(cv_reviewers=[])
+			)
 			cv_reviewers = [lead.email for lead in job_opening_doc.cv_reviewers]
 			telephonic_reviewers = [lead.email for lead in self.telephonic_interviewers]
 
@@ -297,7 +302,7 @@ def get_applicant_to_hire_percentage():
 
 
 @frappe.whitelist()
-def get_slack_user_id(email):
+def get_slack_user_id(email: str | None):
 	system_settings = frappe.get_single("System Settings")
 	SLACK_API_URL = "https://slack.com/api/users.lookupByEmail"
 	SLACK_TOKEN = system_settings.slack_token
@@ -339,8 +344,7 @@ def send_slack_message(
 				message = f"Hello <@{user_id}>, please review the profile of {applicant_name} and conduct a telephonic screening interview for the position {job_title}.\nCandidate details can be accessed via\n {document_link}. \nPlease review within the timeframe of {screening_from} to {screening_to}."
 			payload = {"channel": user_id, "text": message}
 			headers = {"Authorization": f"Bearer {SLACK_TOKEN}", "Content-Type": "application/json"}
-			response = requests.post(SLACK_POST_MESSAGE_URL, headers=headers, data=json.dumps(payload))
-			result = response.json()
+			requests.post(SLACK_POST_MESSAGE_URL, headers=headers, data=json.dumps(payload))
 		else:
 			print(f"Could not find Slack user for {email}")
 
