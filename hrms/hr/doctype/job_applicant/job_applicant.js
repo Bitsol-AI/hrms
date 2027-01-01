@@ -30,29 +30,29 @@ frappe.ui.form.on("Job Applicant", {
 		frm.events.set_telephonic_interviewers_query(frm);
 		frm.trigger("load_feedback");
 	},
-	
-	load_feedback: function(frm) {
-    frappe
-        .call({
-            method: "hrms.hr.doctype.job_applicant.job_applicant.get_feedback_by_round", 
-            args: { applicant: frm.doc.name },
-        })
-        .then((r) => {
-            frm.feedback = r.message;
-            frm.events.render_feedback(frm);
-        });
-},
 
-	render_feedback: function(frm) {
-    frappe.require("interview.bundle.js", () => {
-        const wrapper = $(frm.fields_dict.custom_interview_feedback_html.wrapper);
-        const feedback_html = frappe.render_template("grouped_feedback_history", {
-            feedback_history: frm.feedback,
-        });
-        $(wrapper).empty();
-        $(feedback_html).appendTo(wrapper);
-    });
-},
+	load_feedback: function (frm) {
+		frappe
+			.call({
+				method: "hrms.hr.doctype.job_applicant.job_applicant.get_feedback_by_round",
+				args: { applicant: frm.doc.name },
+			})
+			.then((r) => {
+				frm.feedback = r.message;
+				frm.events.render_feedback(frm);
+			});
+	},
+
+	render_feedback: function (frm) {
+		frappe.require("interview.bundle.js", () => {
+			const wrapper = $(frm.fields_dict.custom_interview_feedback_html.wrapper);
+			const feedback_html = frappe.render_template("grouped_feedback_history", {
+				feedback_history: frm.feedback,
+			});
+			$(wrapper).empty();
+			$(feedback_html).appendTo(wrapper);
+		});
+	},
 	set_telephonic_interviewers_query: function (frm) {
 		let emp = [];
 		for (let d in frm.doc.telephonic_interviewers) {
@@ -124,7 +124,7 @@ frappe.ui.form.on("Job Applicant", {
 			frappe.call({
 				method: "hrms.hr.doctype.employee_onboarding.employee_onboarding.check_employee_onboarding_exists",
 				args: { job_applicant: frm.doc.name },
-				callback: function(r) {
+				callback: function (r) {
 					if (!r.message.exists) {
 						frm.add_custom_button(
 							__("Employee Onboarding"),
@@ -133,13 +133,17 @@ frappe.ui.form.on("Job Applicant", {
 								if (frm.doc.applicant_status === "Joined") {
 									show_onboarding_dialog(frm);
 								} else {
-									frappe.msgprint(__("Applicant status must be 'Joined' to start onboarding."));
+									frappe.msgprint(
+										__(
+											"Applicant status must be 'Joined' to start onboarding.",
+										),
+									);
 								}
 							},
-							__("Create")
+							__("Create"),
 						);
 					}
-				}
+				},
 			});
 		}
 	},
@@ -198,16 +202,16 @@ frappe.ui.form.on("Job Applicant", {
 		});
 	},
 
-	on_update: function(frm) {
+	on_update: function (frm) {
 		if (frm.doc.applicant_status === "Joined" && !frm.doc.__islocal) {
 			frappe.call({
 				method: "hrms.hr.doctype.employee_onboarding.employee_onboarding.check_employee_onboarding_exists",
 				args: { job_applicant: frm.doc.name },
-				callback: function(r) {
+				callback: function (r) {
 					if (!r.message.exists) {
 						show_onboarding_dialog(frm);
 					}
-				}
+				},
 			});
 		}
 	},
@@ -217,26 +221,52 @@ function show_onboarding_dialog(frm) {
 	let d = new frappe.ui.Dialog({
 		title: __("Start Employee Onboarding"),
 		fields: [
-			{ label: "Job Applicant", fieldname: "job_applicant", fieldtype: "Link", options: "Job Applicant", reqd: 1, default: frm.doc.name, read_only: 1 },
-			{ label: "Company", fieldname: "company", fieldtype: "Link", options: "Company", reqd: 1 },
+			{
+				label: "Job Applicant",
+				fieldname: "job_applicant",
+				fieldtype: "Link",
+				options: "Job Applicant",
+				reqd: 1,
+				default: frm.doc.name,
+				read_only: 1,
+			},
+			{
+				label: "Company",
+				fieldname: "company",
+				fieldtype: "Link",
+				options: "Company",
+				reqd: 1,
+			},
 			{ label: "Date of Joining", fieldname: "date_of_joining", fieldtype: "Date", reqd: 1 },
-			{ label: "Holiday List", fieldname: "holiday_list", fieldtype: "Link", options: "Holiday List", reqd: 1 },
-			{ label: "Employee Onboarding Template", fieldname: "employee_onboarding_template", fieldtype: "Link", options: "Employee Onboarding Template", reqd: 1 },
+			{
+				label: "Holiday List",
+				fieldname: "holiday_list",
+				fieldtype: "Link",
+				options: "Holiday List",
+				reqd: 1,
+			},
+			{
+				label: "Employee Onboarding Template",
+				fieldname: "employee_onboarding_template",
+				fieldtype: "Link",
+				options: "Employee Onboarding Template",
+				reqd: 1,
+			},
 		],
 		primary_action_label: __("Create Onboarding"),
 		primary_action(values) {
 			frappe.call({
 				method: "hrms.hr.doctype.employee_onboarding.employee_onboarding.create_employee_onboarding_from_applicant",
 				args: values,
-				callback: function(r) {
+				callback: function (r) {
 					if (r.message) {
 						frappe.msgprint(__("Employee Onboarding created: ") + r.message);
 						d.hide();
 						frappe.set_route("Form", "Employee Onboarding", r.message);
 					}
-				}
+				},
 			});
-		}
+		},
 	});
 	d.show();
 }

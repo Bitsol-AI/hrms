@@ -37,6 +37,8 @@ from hrms.hr.utils import (
 )
 from hrms.mixins.pwa_notifications import PWANotificationsMixin
 from hrms.utils import get_employee_email
+
+
 class LeaveDayBlockedError(frappe.ValidationError):
 	pass
 

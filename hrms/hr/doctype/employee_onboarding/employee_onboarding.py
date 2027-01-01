@@ -57,14 +57,16 @@ class EmployeeOnboarding(EmployeeBoardingController):
 
 	# def on_update(self):
 	# 	self.create_task_and_notify_user()
-		
+
 	def on_cancel(self):
 		super().on_cancel()
 
 	@frappe.whitelist(methods=["POST"])
 	def mark_onboarding_as_completed(self):
 		if not frappe.has_permission("Employee Onboarding", "write", self.name):
-			raise frappe.PermissionError(_("You do not have permission to complete this Employee Onboarding."))
+			raise frappe.PermissionError(
+				_("You do not have permission to complete this Employee Onboarding.")
+			)
 		for activity in self.activities:
 			frappe.db.set_value("Task", activity.task, "status", "Completed")
 		frappe.db.set_value("Project", self.project, "status", "Completed")
@@ -98,6 +100,7 @@ def make_employee(source_name, target_doc=None):
 	)
 	return doc
 
+
 @frappe.whitelist()
 def check_employee_onboarding_exists(job_applicant):
 	if not frappe.has_permission("Employee Onboarding", "read"):
@@ -105,8 +108,11 @@ def check_employee_onboarding_exists(job_applicant):
 	exists = frappe.db.exists("Employee Onboarding", {"job_applicant": job_applicant, "docstatus": ["!=", 2]})
 	return {"exists": bool(exists)}
 
+
 @frappe.whitelist()
-def create_employee_onboarding_from_applicant(job_applicant, company, date_of_joining, holiday_list, employee_onboarding_template):
+def create_employee_onboarding_from_applicant(
+	job_applicant, company, date_of_joining, holiday_list, employee_onboarding_template
+):
 	if not frappe.has_permission("Employee Onboarding", "create"):
 		raise frappe.PermissionError(_("You do not have permission to create Employee Onboarding."))
 	doc = frappe.new_doc("Employee Onboarding")
@@ -120,7 +126,9 @@ def create_employee_onboarding_from_applicant(job_applicant, company, date_of_jo
 
 	# Use the existing function to copy activities from the template
 	if employee_onboarding_template:
-		template_activities = get_onboarding_details(employee_onboarding_template, "Employee Onboarding Template")
+		template_activities = get_onboarding_details(
+			employee_onboarding_template, "Employee Onboarding Template"
+		)
 		for activity in template_activities:
 			doc.append("activities", activity)
 
