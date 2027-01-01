@@ -16,6 +16,7 @@
   "type",
   "level",
   "company",
+  "cost_center",
   "section_break_4",
   "trainer_name",
   "trainer_email",
@@ -203,6 +204,12 @@
    "fieldtype": "Table",
    "label": "Role Profile",
    "options": "Training Event Role Profile"
+  },
+  {
+   "fieldname": "cost_center",
+   "fieldtype": "Link",
+   "label": "Cost Center",
+   "options": "Cost Center"
   }
  ],
  "is_submittable": 1,
