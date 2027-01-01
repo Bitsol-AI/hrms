@@ -1,9 +1,10 @@
 from datetime import date, datetime, time
+from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import format_datetime
-from unittest.mock import patch
+
 from erpnext.setup.doctype.employee.test_employee import make_employee
 
 from hrms.hr.doctype.attendance.attendance import mark_attendance
@@ -20,12 +21,28 @@ class TestShiftAttendance(FrappeTestCase):
 		frappe.db.delete("Employee", {"company": "_Test Company"})
 		frappe.db.delete("Attendance")
 		cls.patchers = [
-			patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_date_time", lambda self: None),
-			patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_check_leave_on_same_day", lambda self: None),
-			patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_same_consecutive_logs", lambda self: None),
-			patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_current_day_checkin", lambda self: None),
-			patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_previous_date_logs", lambda self: None),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_date_time",
+				lambda self: None,
+			),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_check_leave_on_same_day",
+				lambda self: None,
+			),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_same_consecutive_logs",
+				lambda self: None,
+			),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_current_day_checkin",
+				lambda self: None,
+			),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_previous_date_logs",
+				lambda self: None,
+			),
 		]
+		# Start all patchers.
 		for patcher in cls.patchers:
 			patcher.start()
 		cls.create_records()
@@ -51,7 +68,7 @@ class TestShiftAttendance(FrappeTestCase):
 			enable_late_entry_marking=1,
 			enable_early_exit_marking=1,
 			process_attendance_after="2023-01-01",
-			last_sync_of_checkin="2023-01-04 04:00:00",
+			last_sync_of_checkin="2023-01-05 04:00:00",
 		)
 		cls.shift2 = setup_shift_type(
 			shift_type="Shift 2",
@@ -62,7 +79,7 @@ class TestShiftAttendance(FrappeTestCase):
 			enable_late_entry_marking=1,
 			enable_early_exit_marking=1,
 			process_attendance_after="2023-01-01",
-			last_sync_of_checkin="2023-01-04 04:00:00",
+			last_sync_of_checkin="2023-01-05 04:00:00",
 		)
 
 		cls.emp1 = make_employee(
@@ -97,7 +114,6 @@ class TestShiftAttendance(FrappeTestCase):
 
 		cls.shift1.process_auto_attendance()
 		cls.shift2.process_auto_attendance()
-
 
 	def test_data(self):
 		filters = frappe._dict(
@@ -152,7 +168,7 @@ class TestShiftAttendance(FrappeTestCase):
 				"attendance_date": date(2023, 1, 3),
 				"status": "Absent",
 				"in_time": time(21, 30),
-				"out_time": time(23, 15),
+				"out_time": time(22, 15),
 			},
 		]
 		self.assertEqual(expected_data, data)

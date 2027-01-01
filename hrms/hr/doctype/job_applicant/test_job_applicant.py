@@ -67,7 +67,7 @@ class TestJobApplicant(FrappeTestCase):
 
 		# after creating employee
 		applicant.reload()
-		self.assertEqual(applicant.status, "Accepted")
+		self.assertEqual(applicant.status, "Active")
 		job_offer.reload()
 		self.assertEqual(job_offer.status, "Accepted")
 

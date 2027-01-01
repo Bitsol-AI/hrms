@@ -7,6 +7,7 @@ from itertools import groupby
 
 import frappe
 from frappe import _
+from frappe.integrations.doctype.slack_webhook_url.slack_webhook_url import send_slack_message
 from frappe.model.document import Document
 from frappe.utils import (
 	add_days,
@@ -18,19 +19,19 @@ from frappe.utils import (
 	getdate,
 	time_diff,
 )
-from frappe.integrations.doctype.slack_webhook_url.slack_webhook_url import send_slack_message
+
 from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 from erpnext.setup.doctype.holiday_list.holiday_list import is_holiday
 
 from hrms.hr.doctype.attendance.attendance import mark_attendance
 from hrms.hr.doctype.employee_checkin.employee_checkin import (
 	calculate_working_hours,
-	mark_attendance_and_link_log,
-	get_employee_leave_status,
-	send_slack_message_for_employee,
+	get_clockify_time_entries,
 	get_employee_clockify_details,
+	get_employee_leave_status,
 	is_clockify_timer_active,
-	get_clockify_time_entries
+	mark_attendance_and_link_log,
+	send_slack_message_for_employee,
 )
 from hrms.hr.doctype.shift_assignment.shift_assignment import (
 	get_employee_shift,
@@ -143,8 +144,7 @@ class ShiftType(Document):
 
 	def has_incorrect_shift_config(self):
 		return (
-			not cint(self.enable_auto_attendance)
-			or not self.process_attendance_after
+			not cint(self.enable_auto_attendance) or not self.process_attendance_after
 			# or not self.last_sync_of_checkin
 		)
 
@@ -442,38 +442,6 @@ class ShiftType(Document):
 				).insert(ignore_permissions=True)
 
 
-def update_last_sync_of_checkin():
-	"""Called from hooks"""
-	shifts = frappe.get_all(
-		"Shift Type",
-		filters={"enable_auto_attendance": 1, "auto_update_last_sync": 1},
-		fields=["name", "last_sync_of_checkin", "start_time", "end_time"],
-	)
-	current_datetime = frappe.flags.current_datetime or get_datetime()
-	for shift in shifts:
-		shift_end = get_actual_shift_end(shift, current_datetime)
-		update_last_sync = None
-		if shift.last_sync_of_checkin:
-			if get_datetime(shift.last_sync_of_checkin) < shift_end < current_datetime:
-				update_last_sync = True
-		elif shift_end < current_datetime:
-			update_last_sync = True
-		if update_last_sync:
-			frappe.db.set_value(
-				"Shift Type", shift.name, "last_sync_of_checkin", shift_end + timedelta(minutes=1)
-			)
-
-
-def get_actual_shift_end(shift, current_datetime):
-	time_within_shift = datetime.combine(current_datetime.date(), get_time(shift.start_time))
-	shift_details = get_shift_details(shift.name, time_within_shift)
-	actual_shift_end = shift_details["actual_end"]
-
-	if current_datetime < actual_shift_end:
-		actual_shift_end = add_days(actual_shift_end, -1)
-	return actual_shift_end
-
-
 def process_auto_attendance_for_all_shifts():
 	"""Called from hooks"""
 	shift_list = frappe.get_all("Shift Type", filters={"enable_auto_attendance": "1"}, pluck="name")
@@ -688,7 +656,6 @@ def _send_checkin_reminder(employee):
 	frappe.db.set_value("HR Notifications", notification_doc.name, "send_push", 1, update_modified=False)
 
 
-
 def _check_clockify_activity(employee):
 	"""
 	Checks for active Clockify timers or any time entries for the employee for the current day.
@@ -697,9 +664,7 @@ def _check_clockify_activity(employee):
 	today_start = now.replace(hour=0, minute=0, second=0)
 	today_end = now.replace(hour=23, minute=59, second=59)
 
-	custom_api_key, custom_user_id, workspace_ids, _, _ = get_employee_clockify_details(
-		employee.name
-	)
+	custom_api_key, custom_user_id, workspace_ids, _, _ = get_employee_clockify_details(employee.name)
 
 	if not (custom_api_key and custom_user_id and workspace_ids):
 		# Cannot check credentials, assume no activity to allow HR notification to proceed.
@@ -718,6 +683,7 @@ def _check_clockify_activity(employee):
 
 	return False  # No activity found
 
+
 def _get_last_checkin_reminder_name(user_id, date):
 	"""Gets the name of the last check-in reminder doc sent to a user for a specific day."""
 	doc_name = frappe.db.sql(
@@ -735,12 +701,15 @@ def _get_last_checkin_reminder_name(user_id, date):
 	)
 	return doc_name[0][0] if doc_name else None
 
+
 def _notify_hr_about_missed_checkin(employee):
 	"""Notifies HR about an employee who missed check-in after 3 reminders."""
 	notification = frappe.get_doc("Notification", "Notify HR about Missed Checkins")
 	message = _(
 		"{0} has not checked in after 3 reminders and no Leave or Clockify activity was detected. Please follow up."
 	).format(employee.employee_name)
-	webhook_url= notification.slack_webhook_url
-	last_reminder_name = _get_last_checkin_reminder_name(employee.user_id, frappe.utils.getdate(frappe.utils.now()))
+	webhook_url = notification.slack_webhook_url
+	last_reminder_name = _get_last_checkin_reminder_name(
+		employee.user_id, frappe.utils.getdate(frappe.utils.now())
+	)
 	send_slack_message(webhook_url, message, "HR Notifications", last_reminder_name)

@@ -11,7 +11,7 @@ from hrms.hr.doctype.employee_onboarding.employee_onboarding import (
 )
 from hrms.hr.doctype.job_offer.test_job_offer import create_job_offer
 from hrms.payroll.doctype.salary_slip.test_salary_slip import make_holiday_list
-from hrms.tests.test_utils import create_company
+from hrms.tests.test_utils import create_company, create_email_template
 
 
 class TestEmployeeOnboarding(FrappeTestCase):
@@ -124,12 +124,16 @@ def create_employee_onboarding():
 	holiday_list.holidays = []
 	holiday_list.save()
 
+	create_email_template("Onboarding Task Notification")
+
 	onboarding = frappe.new_doc("Employee Onboarding")
 	onboarding.job_applicant = applicant.name
 	onboarding.job_offer = job_offer.name
 	onboarding.date_of_joining = onboarding.boarding_begins_on = getdate()
 	onboarding.company = "_Test Company"
 	onboarding.holiday_list = holiday_list.name
+	# tasks are only created when users are notified
+	onboarding.notify_users_by_email = 1
 	onboarding.designation = "Researcher"
 	onboarding.append(
 		"activities",
@@ -137,13 +141,18 @@ def create_employee_onboarding():
 			"activity_name": "Assign ID Card",
 			"role": "HR User",
 			"required_for_employee_creation": 1,
-			"begin_on": 0,
+			"begin_on": getdate(),
 			"duration": 1,
 		},
 	)
 	onboarding.append(
 		"activities",
-		{"activity_name": "Assign a laptop", "role": "HR User", "begin_on": 1, "duration": 1},
+		{
+			"activity_name": "Assign a laptop",
+			"role": "HR User",
+			"begin_on": add_days(getdate(), 1),
+			"duration": 1,
+		},
 	)
 	onboarding.status = "Pending"
 	onboarding.insert()
