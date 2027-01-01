@@ -1,5 +1,7 @@
 module.exports = {
 	parserPreset: "conventional-changelog-conventionalcommits",
+	// titles of merge commits do not follow the convention
+	ignores: [(message) => message.startsWith("Merge ")],
 	rules: {
 		"subject-empty": [2, "never"],
 		"type-case": [2, "always", "lower-case"],
