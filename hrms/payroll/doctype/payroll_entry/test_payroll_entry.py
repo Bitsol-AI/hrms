@@ -598,7 +598,7 @@ class TestPayrollEntry(FrappeTestCase):
 		component = create_salary_component("Advance Salary - Deduction", **{"type": "Deduction"})
 		component.append(
 			"accounts",
-			{"company": company_doc.name, "account": "Employee Advances - _TC"},
+			{"company": company_doc.name, "account": "Salary - _TC"},
 		)
 		component.save()
 
@@ -631,7 +631,7 @@ class TestPayrollEntry(FrappeTestCase):
 		)[0]
 
 		expected_entry = {
-			"account": "Employee Advances - _TC",
+			"account": advance.advance_account,
 			"party": employee,
 			"debit": 0.0,
 			"credit": advance.paid_amount,
@@ -779,6 +779,28 @@ class TestPayrollEntry(FrappeTestCase):
 		journal_entry = get_linked_journal_entries(payroll_entry.name, docstatus=1)
 
 		self.assertTrue(journal_entry)
+
+	def test_bank_entry_without_payment_account(self):
+		company_doc = frappe.get_doc("Company", "_Test Company")
+		employee = make_employee("test_employee13@payroll.com", company=company_doc.name)
+		setup_salary_structure(employee, company_doc)
+
+		dates = get_start_end_dates("Monthly", nowdate())
+		payroll_entry = get_payroll_entry(
+			start_date=dates.start_date,
+			end_date=dates.end_date,
+			payable_account=company_doc.default_payroll_payable_account,
+			currency=company_doc.default_currency,
+			company=company_doc.name,
+			cost_center="Main - _TC",
+		)
+		payroll_entry.submit()
+		payroll_entry.submit_salary_slips()
+
+		payroll_entry.db_set("payment_account", None)
+		payroll_entry.reload()
+
+		self.assertRaises(frappe.ValidationError, payroll_entry.make_bank_entry)
 
 	@if_lending_app_installed
 	@change_settings("Payroll Settings", {"process_payroll_accounting_entry_based_on_employee": 0})

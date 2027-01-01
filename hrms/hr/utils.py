@@ -67,6 +67,12 @@ def update_employee_work_history(employee, details, date=None, cancel=False):
 			},
 		)
 
+	# the new row keeps the employee's branch, department and designation that do not change
+	current_work = {
+		"branch": employee.branch,
+		"designation": employee.designation,
+		"department": employee.department,
+	}
 	internal_work_history = {}
 	for item in details:
 		field = frappe.get_meta("Employee").get_field(item.fieldname)
@@ -81,8 +87,7 @@ def update_employee_work_history(employee, details, date=None, cancel=False):
 			internal_work_history[item.fieldname] = item.new
 
 	if internal_work_history and not cancel:
-		internal_work_history["from_date"] = date
-		employee.append("internal_work_history", internal_work_history)
+		employee.append("internal_work_history", {**current_work, **internal_work_history, "from_date": date})
 
 	if cancel:
 		delete_employee_work_history(details, employee, date)
@@ -386,14 +391,11 @@ def update_previous_leave_allocation(allocation, annual_allocation, e_leave_type
 	allocation = frappe.get_doc("Leave Allocation", allocation.name)
 	precision = allocation.precision("total_leaves_allocated")
 	annual_allocation = flt(annual_allocation, precision)
-	earned_leaves = flt(
-		get_monthly_earned_leave(
-			date_of_joining,
-			annual_allocation,
-			e_leave_type.earned_leave_frequency,
-			e_leave_type.rounding,
-		),
-		precision,
+	earned_leaves = get_monthly_earned_leave(
+		date_of_joining,
+		annual_allocation,
+		e_leave_type.earned_leave_frequency,
+		e_leave_type.rounding,
 	)
 
 	new_allocation_without_cf = flt(
@@ -401,7 +403,7 @@ def update_previous_leave_allocation(allocation, annual_allocation, e_leave_type
 		precision,
 	)
 	if e_leave_type.max_leaves_allowed:
-		leave_quota = flt(e_leave_type.max_leaves_allowed - allocation.total_leaves_allocated, precision)
+		leave_quota = e_leave_type.max_leaves_allowed - allocation.total_leaves_allocated
 		if leave_quota <= 0:
 			return
 		else:
