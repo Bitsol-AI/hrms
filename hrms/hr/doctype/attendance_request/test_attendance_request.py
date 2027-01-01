@@ -331,6 +331,7 @@ class TestAttendanceRequest(FrappeTestCase):
 				"to_date": today,
 				"half_day": 1,
 				"half_day_date": today,
+				"description": "_Test Reason",
 				"status": "Approved",
 			}
 		).insert()

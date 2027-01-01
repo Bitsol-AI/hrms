@@ -27,6 +27,7 @@ class TestAPI(FrappeTestCase):
 				from_date=from_date,
 				to_date=from_date,
 				leave_approver=approver,
+				description="_Test Reason",
 				status=status,
 			).insert()
 
