@@ -25,8 +25,6 @@ from hrms.tests.test_utils import add_date_to_holiday_list
 
 class TestShiftType(FrappeTestCase):
 	def setUp(self):
-		frappe.db.delete("Purchase Invoice")
-		frappe.db.delete("Supplier")
 		frappe.db.delete("Shift Type")
 		frappe.db.delete("Shift Assignment")
 		frappe.db.delete("Employee Checkin")
