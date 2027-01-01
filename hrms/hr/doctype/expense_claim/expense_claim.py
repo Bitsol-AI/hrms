@@ -13,7 +13,7 @@ import erpnext
 from erpnext.accounts.doctype.repost_accounting_ledger.repost_accounting_ledger import (
 	validate_docs_for_voucher_types,
 )
-from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_bank_cash_account
+from erpnext.accounts.doctype.sales_invoice.sales_invoice import get_mode_of_payment_account
 from erpnext.accounts.general_ledger import make_gl_entries
 from erpnext.controllers.accounts_controller import AccountsController
 
@@ -58,8 +58,12 @@ class ExpenseClaim(AccountsController, PWANotificationsMixin):
 		self.calculate_taxes()
 		self.set_status()
 		self.validate_company_and_department()
+		self.validate_expense_approver()
 		if self.task and not self.project:
 			self.project = frappe.db.get_value("Task", self.task, "project")
+
+		if flt(self.grand_total) > 0 and self.total_advance_amount:
+			self.is_paid = 0
 
 	def set_status(self, update=False):
 		status = {"0": "Draft", "1": "Submitted", "2": "Cancelled"}[cstr(self.docstatus or 0)]
@@ -103,6 +107,14 @@ class ExpenseClaim(AccountsController, PWANotificationsMixin):
 					exc=MismatchError,
 				)
 
+	def validate_expense_approver(self):
+		if (
+			self.docstatus != 2
+			and not self.expense_approver
+			and frappe.db.get_single_value("HR Settings", "expense_approver_mandatory_in_expense_claim")
+		):
+			frappe.throw(_("Expense Approver is mandatory"))
+
 	def validate_for_self_approval(self):
 		self_expense_approval_not_allowed = frappe.db.get_single_value(
 			"HR Settings", "prevent_self_expense_approval"
@@ -124,9 +136,6 @@ class ExpenseClaim(AccountsController, PWANotificationsMixin):
 		self.publish_update()
 
 	def before_submit(self):
-		if not self.payable_account and not self.is_paid:
-			frappe.throw(_("Payable Account is mandatory to submit an Expense Claim"))
-
 		self.validate_for_self_approval()
 
 	def publish_update(self):
@@ -181,8 +190,16 @@ class ExpenseClaim(AccountsController, PWANotificationsMixin):
 			).run()[0][0]
 
 			task.save()
-		elif self.project:
-			frappe.get_doc("Project", self.project).update_project()
+
+		for project in self.get_linked_projects():
+			frappe.get_doc("Project", project).update_project()
+
+	def get_linked_projects(self):
+		projects = set()
+		if self.project:
+			projects.add(self.project)
+		projects.update(expense.project for expense in self.expenses if expense.project)
+		return projects
 
 	def make_gl_entries(self, cancel=False):
 		if flt(self.total_sanctioned_amount) > 0:
@@ -251,7 +268,7 @@ class ExpenseClaim(AccountsController, PWANotificationsMixin):
 
 		if self.is_paid and self.grand_total:
 			# payment entry
-			payment_account = get_bank_cash_account(self.mode_of_payment, self.company).get("account")
+			payment_account = get_mode_of_payment_account(self.mode_of_payment, self.company).get("account")
 			gl_entry.append(
 				self.get_gl_dict(
 					{
@@ -387,9 +404,20 @@ class ExpenseClaim(AccountsController, PWANotificationsMixin):
 			ref_doc = frappe.db.get_value(
 				"Employee Advance",
 				d.employee_advance,
-				["posting_date", "paid_amount", "claimed_amount", "return_amount", "advance_account"],
+				[
+					"employee",
+					"posting_date",
+					"paid_amount",
+					"claimed_amount",
+					"return_amount",
+					"advance_account",
+				],
 				as_dict=1,
 			)
+
+			if self.employee != ref_doc.employee:
+				frappe.throw(_("Selected employee advance is not of employee {}").format(self.employee))
+
 			d.posting_date = ref_doc.posting_date
 			d.advance_account = ref_doc.advance_account
 			d.advance_paid = ref_doc.paid_amount
@@ -553,7 +581,9 @@ def get_expense_claim_account(expense_claim_type, company):
 
 
 @frappe.whitelist()
-def get_advances(employee, advance_id=None):
+def get_advances(employee: str, advance_id: str | None = None, company: str | None = None):
+	frappe.has_permission("Employee", "read", employee, throw=True)
+
 	advance = frappe.qb.DocType("Employee Advance")
 
 	query = frappe.qb.from_(advance).select(
@@ -574,7 +604,12 @@ def get_advances(employee, advance_id=None):
 			& (advance.status.notin(["Claimed", "Returned", "Partly Claimed and Returned"]))
 		)
 	else:
-		query = query.where(advance.name == advance_id)
+		query = query.where((advance.name == advance_id) & (advance.employee == employee))
+
+	if company:
+		company_currency = frappe.get_cached_value("Company", company, "default_currency")
+		if company_currency:
+			query = query.where(advance.currency == company_currency)
 
 	return query.run(as_dict=True)
 
@@ -583,6 +618,19 @@ def get_advances(employee, advance_id=None):
 def get_expense_claim(
 	employee_name, company, employee_advance_name, posting_date, paid_amount, claimed_amount, return_amount
 ):
+	advance_currency = frappe.db.get_value("Employee Advance", employee_advance_name, "currency")
+	company_currency = frappe.get_cached_value("Company", company, "default_currency")
+	if advance_currency and advance_currency != company_currency:
+		frappe.throw(
+			_(
+				"Cannot create Expense Claim for Employee Advance {0}. The advance currency {1} differs from the company's default currency {2}."
+			).format(
+				frappe.bold(employee_advance_name),
+				frappe.bold(advance_currency),
+				frappe.bold(company_currency),
+			)
+		)
+
 	default_payable_account = frappe.get_cached_value(
 		"Company", company, "default_expense_claim_payable_account"
 	)

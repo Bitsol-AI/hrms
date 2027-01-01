@@ -3,13 +3,13 @@
 
 from datetime import datetime, timedelta
 
-from frappe.utils.data import flt
 import pytz
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import DATE_FORMAT, cint, get_datetime
+from frappe.utils.data import flt
 
 from hrms.hr.doctype.shift_assignment.shift_assignment import get_actual_start_end_datetime_of_shift
 from hrms.hr.utils import (
@@ -76,7 +76,7 @@ class EmployeeCheckin(Document):
 
 			# Check if the last log type is the same as the current log type and on the same day
 			if self.log_type.lower() == last_log_type.lower() and last_log_date == frappe.utils.getdate(
-					frappe.utils.nowdate()
+				frappe.utils.nowdate()
 			):
 				frappe.throw(
 					_(
@@ -148,19 +148,19 @@ class EmployeeCheckin(Document):
 	@frappe.whitelist()
 	def fetch_shift(self):
 		if not (
-				shift_actual_timings := get_actual_start_end_datetime_of_shift(
-					self.employee, get_datetime(self.time), True
-				)
+			shift_actual_timings := get_actual_start_end_datetime_of_shift(
+				self.employee, get_datetime(self.time), True
+			)
 		):
 			self.shift = None
 			self.offshift = 1
 			return
 
 		if (
-				shift_actual_timings.shift_type.determine_check_in_and_check_out
-				== "Strictly based on Log Type in Employee Checkin"
-				and not self.log_type
-				and not self.skip_auto_attendance
+			shift_actual_timings.shift_type.determine_check_in_and_check_out
+			== "Strictly based on Log Type in Employee Checkin"
+			and not self.log_type
+			and not self.skip_auto_attendance
 		):
 			frappe.throw(
 				_("Log Type is required for check-ins falling in the shift: {0}.").format(
@@ -212,7 +212,7 @@ class EmployeeCheckin(Document):
 			)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def add_log_based_on_employee_field(
 	employee_field_value,
 	timestamp,
@@ -268,7 +268,7 @@ def add_log_based_on_employee_field(
 	return doc
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def bulk_fetch_shift(checkins: list[str] | str) -> None:
 	if isinstance(checkins, str):
 		checkins = frappe.json.loads(checkins)
@@ -280,15 +280,15 @@ def bulk_fetch_shift(checkins: list[str] | str) -> None:
 
 
 def mark_attendance_and_link_log(
-		logs,
-		attendance_status,
-		attendance_date,
-		working_hours=None,
-		late_entry=False,
-		early_exit=False,
-		in_time=None,
-		out_time=None,
-		shift=None,
+	logs,
+	attendance_status,
+	attendance_date,
+	working_hours=None,
+	late_entry=False,
+	early_exit=False,
+	in_time=None,
+	out_time=None,
+	shift=None,
 ):
 	frappe.utils.logger.set_log_level("DEBUG")
 	logger = frappe.logger("checkin", allow_site=True, file_count=10)
@@ -493,13 +493,13 @@ def update_attendance_in_checkins(log_names: list, attendance_id: str):
 	).run()
 
 
-import frappe
-import re
-import requests
 import json
-from datetime import datetime, timedelta
-from frappe.utils import today, now, get_datetime
+import re
 
+import requests
+
+import frappe
+from frappe.utils import now, today
 
 
 def get_today_date_range():
@@ -546,7 +546,7 @@ def get_default_workspace_id(custom_api_key):
 		workspaces = response.json()
 		if workspaces:
 			return [ws.get("id") for ws in workspaces if ws.get("id")]
-	except Exception as e:
+	except Exception:
 		frappe.log_error(f"Error fetching workspaces for api key: {custom_api_key}", "Clockify Task")
 	return []
 
@@ -618,14 +618,16 @@ def is_clockify_timer_active(custom_api_key, workspace_id, clockify_user_id, rai
 		response.raise_for_status()
 		active_entries = response.json()
 		return bool(active_entries)
-	except Exception as e:
+	except Exception:
 		if raise_on_error:
 			raise
 		frappe.log(f"Error for user {clockify_user_id} checking for active timer")
 		return False
 
 
-def get_clockify_time_entries(custom_api_key, workspace_id, clockify_user_id, start_dt, end_dt, raise_on_error=False):
+def get_clockify_time_entries(
+	custom_api_key, workspace_id, clockify_user_id, start_dt, end_dt, raise_on_error=False
+):
 	"""
 	Fetch all Clockify time entries for the given user between start_dt and end_dt.
 	Returns a list of time entry objects.
@@ -635,7 +637,9 @@ def get_clockify_time_entries(custom_api_key, workspace_id, clockify_user_id, st
 	# Format in ISO 8601 with a trailing "Z" to indicate UTC timezone
 	start_str = start_dt.isoformat() + "Z"
 	end_str = end_dt.isoformat() + "Z"
-	entries_url = f"https://api.clockify.me/api/v1/workspaces/{workspace_id}/user/{clockify_user_id}/time-entries"
+	entries_url = (
+		f"https://api.clockify.me/api/v1/workspaces/{workspace_id}/user/{clockify_user_id}/time-entries"
+	)
 	page_size = 1000
 	max_pages = 50  # safety cap against an endless loop
 
@@ -651,10 +655,12 @@ def get_clockify_time_entries(custom_api_key, workspace_id, clockify_user_id, st
 			if len(page_entries) < page_size:
 				break
 		return entries
-	except Exception as e:
+	except Exception:
 		if raise_on_error:
 			raise
-		frappe.log(f"Error fetching Clockify entries for user {clockify_user_id} and workspace = {workspace_id}")
+		frappe.log(
+			f"Error fetching Clockify entries for user {clockify_user_id} and workspace = {workspace_id}"
+		)
 		return []
 
 
@@ -664,12 +670,10 @@ def get_slack_user_id(email):
 	Matches 'user_id' directly (case-insensitive in MariaDB).
 	"""
 	custom_slack_user_id = frappe.db.get_value(
-		"Employee",
-		filters={"user_id": email},
-		fieldname="custom_slack_user_id"
+		"Employee", filters={"user_id": email}, fieldname="custom_slack_user_id"
 	)
 
-	if custom_slack_user_id: 
+	if custom_slack_user_id:
 		return custom_slack_user_id
 	else:
 		return None
@@ -693,14 +697,8 @@ def send_slack_message_for_employee(emails, message):
 				frappe.log(f"Could not fetch Slack user ID for {email}")
 				continue
 
-		payload = {
-			"channel": user_id,
-			"text": f"[{env}] {message}" if env else message
-		}
-		headers = {
-			"Authorization": f"Bearer {slack_token}",
-			"Content-Type": "application/json"
-		}
+		payload = {"channel": user_id, "text": f"[{env}] {message}" if env else message}
+		headers = {"Authorization": f"Bearer {slack_token}", "Content-Type": "application/json"}
 		response = requests.post(slack_post_message_url, headers=headers, data=json.dumps(payload))
 		result = response.json()
 		if not result.get("ok"):
@@ -755,8 +753,8 @@ def check_today_checkins():
 					"employee": checkin["employee"],
 					"log_type": "OUT",
 					"time": [">", checkin_dt],
-					"docstatus": ["!=", 2] # Consider only non-cancelled checkouts
-				}
+					"docstatus": ["!=", 2],  # Consider only non-cancelled checkouts
+				},
 			)
 			if subsequent_checkout_exists:
 				continue
@@ -777,12 +775,14 @@ def check_today_checkins():
 			except Exception as e:
 				# If there's an error fetching the user or field doesn't exist, log and skip
 				frappe.log_error(
-					message=f"Error checking is_clockify_active for user {email_user_id}: {str(e)}",
-					title="Clockify Notification Check"
+					message=f"Error checking is_clockify_active for user {email_user_id}: {e!s}",
+					title="Clockify Notification Check",
 				)
 				continue
 
-			custom_api_key, custom_user_id, workspace_ids, emp, _ = get_employee_clockify_details(checkin.employee)
+			custom_api_key, custom_user_id, workspace_ids, emp, _ = get_employee_clockify_details(
+				checkin.employee
+			)
 
 			if not (custom_api_key and custom_user_id and workspace_ids):
 				msg = f"Employee {emp.name if emp else checkin.employee} missing one or more custom Clockify credentials."
@@ -819,26 +819,27 @@ def check_today_checkins():
 				"Please start your Clockify timer to ensure compliance."
 			)
 			push_title = "Clockify Timer Reminder"
-			
+
 			# Create Notification Log
-			hr_notf = frappe.get_doc(
+			frappe.get_doc(
 				{
-				"doctype": "HR Notifications",
-				"subject": f"{push_title} for {emp.employee_name}",
-				"message": reminder_message,
-				"type": "Clockify Time Log Reminder",
-				"user": [{"user": email_user_id}],
-				"send_push": 1,
-				"send_slack": 1,
-				"send_email": 0
+					"doctype": "HR Notifications",
+					"subject": f"{push_title} for {emp.employee_name}",
+					"message": reminder_message,
+					"type": "Clockify Time Log Reminder",
+					"user": [{"user": email_user_id}],
+					"send_push": 1,
+					"send_slack": 1,
+					"send_email": 0,
 				}
 			).insert(ignore_permissions=True)
-		except Exception as e:
+		except Exception:
 			frappe.log_error(
 				message=f"Error processing Clockify reminder for check-in {checkin.name} (Employee: {checkin.employee}): {frappe.get_traceback()}",
-				title="Clockify Reminder Check Failure"
+				title="Clockify Reminder Check Failure",
 			)
-			continue # Continue to the next check-in
+			continue  # Continue to the next check-in
+
 
 def build_compliance_report_table(non_compliant):
 	# Define fixed widths for each column (adjust as needed)
@@ -865,9 +866,7 @@ def get_all_active_employees():
 		fields.append("custom_clockify_user_id")
 
 	employees = frappe.get_all(
-		"Employee",
-		filters={"status": "Active", "user_id": ["is", "set"]},
-		fields=fields
+		"Employee", filters={"status": "Active", "user_id": ["is", "set"]}, fields=fields
 	)
 	return employees
 
@@ -879,17 +878,20 @@ def send_compliance_report(non_compliant, today_str):
 		header_text = f"📢 Daily Clockify Compliance Report – {today_str}\n"
 		header_text += f"Total Non-Compliant Employees: {len(non_compliant)}\n\n"
 		# Build the table as a code block
-		
+
 		report_message = build_compliance_report_table(non_compliant)
 		# Ensure message is within Slack's 4000-character limit
 		split_messages = split_long_message(header_text + report_message)
 
 	else:
 		# Build a plain text message
-		split_messages = [f"📢 Daily Clockify Compliance Report – {today_str}\nAll employees are compliant with Clockify logs for {today_str}."]
+		split_messages = [
+			f"📢 Daily Clockify Compliance Report – {today_str}\nAll employees are compliant with Clockify logs for {today_str}."
+		]
 
 	for msg in split_messages:
 		send_slack_message_for_employee([target], msg)
+
 
 def get_compliance_channel():
 	"""
@@ -905,6 +907,7 @@ def get_compliance_channel():
 		frappe.log_error("No Operation Compliance Channel configured", "Configuration Error")
 		frappe.throw(_("Please configure Operation Compliance Channel in System Settings."))
 	return channel
+
 
 def split_long_message(message, max_length=3800):
 	"""
@@ -931,7 +934,7 @@ def parse_iso8601_duration(duration_str):
 	"""
 	Parse an ISO 8601 duration string (e.g., "PT2H16M30S") and return total seconds.
 	"""
-	pattern = re.compile(r'^PT(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?$')
+	pattern = re.compile(r"^PT(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?$")
 	match = pattern.match(duration_str)
 	if not match:
 		return 0
@@ -1002,15 +1005,17 @@ def fetch_clockify_workspace_users(api_key, workspace_ids, active_employees):
 						"workspace_ids": [ws],
 						"user_id": user.get("id"),
 						"employee_name": user.get("name"),
-						"employee": employee["name"]
+						"employee": employee["name"],
 					}
-		except Exception as e:
+		except Exception:
 			frappe.log_error(
 				f"Error fetching Clockify users for workspace {ws} as clockify key {api_key} not in workspace",
-				"Clockify Task")
+				"Clockify Task",
+			)
 			continue
 
 	return employee_records
+
 
 def is_public_holiday(date):
 	"""
@@ -1019,12 +1024,8 @@ def is_public_holiday(date):
 	"""
 	# 1) get all Holiday List names whose from_date is in "this year"
 	holiday_lists = frappe.db.get_list(
-		"Holiday List",
-		filters = {
-			"from_date": ["timespan", "this year"]
-		},
-		pluck = "name"
-	) 
+		"Holiday List", filters={"from_date": ["timespan", "this year"]}, pluck="name"
+	)
 
 	if not holiday_lists:
 		return False
@@ -1033,10 +1034,7 @@ def is_public_holiday(date):
 	holiday_list = holiday_lists[0]
 
 	# 3) check if `date` appears in its Holiday child table
-	return frappe.db.exists(
-		"Holiday",
-		{"parent": holiday_list, "holiday_date": date}
-	)
+	return frappe.db.exists("Holiday", {"parent": holiday_list, "holiday_date": date})
 
 
 # send compliance report to operations channel
@@ -1048,8 +1046,8 @@ def send_daily_compliance_report():
 	- Note: Sending this report to Slack is handled by 'send_yesterday_compliance_report_to_slack'.
 	"""
 	# Calculate for the previous day
-	report_date_str = frappe.utils.add_days(frappe.utils.nowdate(), -1) # Yesterday's date as string
-	report_date_obj = frappe.utils.getdate(report_date_str) # Yesterday's date as datetime.date object
+	report_date_str = frappe.utils.add_days(frappe.utils.nowdate(), -1)  # Yesterday's date as string
+	report_date_obj = frappe.utils.getdate(report_date_str)  # Yesterday's date as datetime.date object
 
 	# Define start and end datetime for the report_date_str
 	report_start_dt_str = f"{report_date_str} 00:00:00"
@@ -1083,7 +1081,9 @@ def send_daily_compliance_report():
 
 	for email, emp_data in workspace_users.items():
 		try:
-			compliance_info = check_non_compliance(email, emp_data, custom_api_key, report_start_dt, report_end_dt)
+			compliance_info = check_non_compliance(
+				email, emp_data, custom_api_key, report_start_dt, report_end_dt
+			)
 		except Exception:
 			frappe.log_error(
 				message=f"Error checking compliance for {email}\n{frappe.get_traceback()}",
@@ -1101,30 +1101,34 @@ def send_daily_compliance_report():
 			elif not compliance_info["checkin_time"]:
 				continue
 
-		report_data.append({
-			"employee_id": emp_data["employee"],
-			"employee": emp_data["employee_name"],
-			"checkin": compliance_info["checkin_time"],
-			"checkout": compliance_info["checkout_time"],
-			"is_compliant": compliance_info["is_compliant"],
-			"reason": compliance_info["reason"],
-			"total_hours": compliance_info["total_hours"],
-			"expected_hours": compliance_info["expected_hours"],
-			"leave_type": compliance_info["leave_type"],
-			"is_late_entry": compliance_info["is_late_entry"],
-			"is_wfh": compliance_info["is_wfh"]
-			})
-	
+		report_data.append(
+			{
+				"employee_id": emp_data["employee"],
+				"employee": emp_data["employee_name"],
+				"checkin": compliance_info["checkin_time"],
+				"checkout": compliance_info["checkout_time"],
+				"is_compliant": compliance_info["is_compliant"],
+				"reason": compliance_info["reason"],
+				"total_hours": compliance_info["total_hours"],
+				"expected_hours": compliance_info["expected_hours"],
+				"leave_type": compliance_info["leave_type"],
+				"is_late_entry": compliance_info["is_late_entry"],
+				"is_wfh": compliance_info["is_wfh"],
+			}
+		)
+
 	# send to erp
 	create_employee_compliance_reports(report_data, report_date=report_date_str)
 	# Send to channel at 9am
 
+
 def send_yesterday_compliance_report_to_slack():
 	from datetime import datetime, timedelta
-	today = datetime.today().date() # 2025-04-25
+
+	today = datetime.today().date()  # 2025-04-25
 	if is_public_holiday(today) or today.weekday() in (5, 6):
 		return
-	
+
 	# Start from yesterday and go backwards to find last valid working day
 	yesterday_date = today - timedelta(days=1)
 	while yesterday_date.weekday() in (5, 6) or is_public_holiday(yesterday_date):
@@ -1134,25 +1138,30 @@ def send_yesterday_compliance_report_to_slack():
 	yesterday = yesterday_date.strftime("%Y-%m-%d")
 
 	# Pull non-compliant data from your DocType for yesterday
-	records = frappe.get_all("Employee Compliance Report", 
+	records = frappe.get_all(
+		"Employee Compliance Report",
 		filters={
 			"report_date": yesterday,
 			"compliant": 0,
 		},
 		fields=["employee", "employee_name", "checkin", "checkout", "reason"],
-		limit_page_length=0 
+		limit_page_length=0,
 	)
 
 	# Format the data like original non_compliant list
-	non_compliant = [{
-		"employee_id": r.employee,
-		"employee": r.employee_name,
-		"checkin": format_time_string(r.checkin),
-		"checkout": format_time_string(r.checkout),
-		"reason": r.reason
-	} for r in records]
+	non_compliant = [
+		{
+			"employee_id": r.employee,
+			"employee": r.employee_name,
+			"checkin": format_time_string(r.checkin),
+			"checkout": format_time_string(r.checkout),
+			"reason": r.reason,
+		}
+		for r in records
+	]
 
 	send_compliance_report(non_compliant, yesterday)
+
 
 def format_time_string(value):
 	if value and value.upper() != "N/A":
@@ -1185,12 +1194,9 @@ def get_employee_checkin(emp_email, start_dt, end_dt):
 	# Fetch all check-in and check-out records for this employee within the time range
 	checkin_records = frappe.get_all(
 		"Employee Checkin",
-		filters={
-			"employee": employee,
-			"time": ["between", [start_dt, end_dt]]
-		},
+		filters={"employee": employee, "time": ["between", [start_dt, end_dt]]},
 		fields=["time", "log_type"],
-		order_by="time asc"
+		order_by="time asc",
 	)
 
 	emp_checkins = {}
@@ -1204,23 +1210,30 @@ def get_employee_checkin(emp_email, start_dt, end_dt):
 
 	return emp_checkins
 
+
 def get_employee_shift_type(employee_id):
 	"""
 	Fetches the shift type for an employee by filtering for only the Submitted shifts.
 	Returns the shift type of the first assignment found.
 	"""
 	# Query for the employee's shift assignment, filtering for only "Submitted" shifts
-	shift_assignments = frappe.get_all("Shift Assignment", filters={
-		"employee": employee_id,  # Use employee ID field from emp_data["employee"]
-		"docstatus": 1,  # Ensure we're only fetching submitted shifts
-		"status": "Active"  # Ensure we're only fetching active shifts
-	}, fields=["shift_type"], limit=1)  # Limit to the first assignment
+	shift_assignments = frappe.get_all(
+		"Shift Assignment",
+		filters={
+			"employee": employee_id,  # Use employee ID field from emp_data["employee"]
+			"docstatus": 1,  # Ensure we're only fetching submitted shifts
+			"status": "Active",  # Ensure we're only fetching active shifts
+		},
+		fields=["shift_type"],
+		limit=1,
+	)  # Limit to the first assignment
 
 	# If no active submitted shift assignment found, return None
 	if not shift_assignments:
 		return None
 	# Return the shift type of the first valid submitted assignment
 	return shift_assignments[0]["shift_type"]
+
 
 def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 	"""
@@ -1244,7 +1257,7 @@ def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 		"leave_type": None,
 		"is_late_entry": False,
 		"is_wfh": False,
-		"is_clockify_active": False
+		"is_clockify_active": False,
 	}
 
 	user_doc = frappe.get_doc("User", emp_email)
@@ -1257,13 +1270,15 @@ def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 	compliance_data["checkout_time"] = emp_checkins.get("checkout")
 
 	# Get leave status from ERPNext (e.g., "On Leave", "Half Day", etc.)
-	leave_status = get_employee_leave_status(emp_data["employee"], start_dt.date(), status=["Open", "Approved"])
+	leave_status = get_employee_leave_status(
+		emp_data["employee"], start_dt.date(), status=["Open", "Approved"]
+	)
 	compliance_data["leave_type"] = leave_status if leave_status in ["On Leave", "Half Day"] else None
-	
+
 	#  if employee is on full day leave, skip the compliance check
 	if leave_status == "On Leave":
 		return compliance_data
-	
+
 	#  Check WFH status
 	wfh_status = frappe.db.exists(
 		"Work From Home",
@@ -1272,8 +1287,8 @@ def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 			"from_date": ["<=", start_dt.date()],
 			"to_date": [">=", start_dt.date()],
 			"status": "Approved",
-			"docstatus": 1
-		}
+			"docstatus": 1,
+		},
 	)
 	compliance_data["is_wfh"] = bool(wfh_status)
 
@@ -1289,17 +1304,19 @@ def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 		# Fetching full and half day hours assigned to shift
 		working_hours_full_day = shift_type_doc.working_hours_threshold_for_full_day
 		working_hours_half_day = shift_type_doc.working_hours_threshold_for_half_day
-	except Exception as e:
+	except Exception:
 		frappe.log_error(f"Error fetching Shift Type data for {employee_id}", "Shift Type Fetch Error")
 		compliance_data["is_compliant"] = False
-		compliance_data["reason"]= "Error fetching Shift Type data"
+		compliance_data["reason"] = "Error fetching Shift Type data"
 		return compliance_data
-	
+
 	FULL_DAY_SECONDS = working_hours_full_day * 3600  # Convert full day hours to seconds
-	HALF_DAY_SECONDS = working_hours_half_day * 3600      # Convert half day hours to seconds
+	HALF_DAY_SECONDS = working_hours_half_day * 3600  # Convert half day hours to seconds
 
 	min_seconds = HALF_DAY_SECONDS if leave_status == "Half Day" else FULL_DAY_SECONDS
-	compliance_data["expected_hours"] = working_hours_half_day if leave_status == "Half Day" else working_hours_full_day
+	compliance_data["expected_hours"] = (
+		working_hours_half_day if leave_status == "Half Day" else working_hours_full_day
+	)
 	half_day_message = " (Half Day)" if min_seconds == HALF_DAY_SECONDS else ""
 
 	#  Check for late entry if there's a checkin time
@@ -1307,17 +1324,17 @@ def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 		if shift_type_doc.start_time and shift_type_doc.late_entry_grace_period:
 			shift_start = shift_type_doc.start_time
 			checkin_time_obj = compliance_data["checkin_time"].time()
-			
+
 			# Get grace period in minutes (default to 0 if not set)
 			grace_period = shift_type_doc.late_entry_grace_period or 0
-			
+
 			# Create a datetime object for shift start and add grace period
 			shift_start_time = (datetime.min + shift_start).time()
-		
+
 			# Create a datetime object for shift start and add grace period
 			shift_start_dt = datetime.combine(start_dt.date(), shift_start_time)
 			grace_end_dt = shift_start_dt + timedelta(minutes=grace_period)
-			
+
 			# Compare checkin time with grace period end time
 			if checkin_time_obj > grace_end_dt.time():
 				compliance_data["is_late_entry"] = True
@@ -1343,7 +1360,7 @@ def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 		if any(is_clockify_timer_active(api_key, ws, user_id, raise_on_error=True) for ws in workspaces):
 			# If there's an active timer, we assume the employee is compliant for now.
 			return compliance_data
-	except Exception as e:
+	except Exception:
 		frappe.log_error(
 			message=f"Error checking active timer for {emp_email}\n{frappe.get_traceback()}",
 			title="Clockify Compliance Check",
@@ -1362,7 +1379,7 @@ def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 		)
 		compliance_data["total_hours"] = round(total_logged_seconds / 3600, 2)
 		hours, minutes = divmod(total_logged_seconds // 60, 60)
-	except Exception as e:
+	except Exception:
 		frappe.log_error(
 			message=f"Clockify API error for {emp_email}\n{frappe.get_traceback()}",
 			title="Clockify Compliance Check",
@@ -1371,12 +1388,13 @@ def check_non_compliance(emp_email, emp_data, api_key, start_dt, end_dt):
 		compliance_data["reason"] = "Clockify API error - could not verify logs"
 		return compliance_data
 
-
 	# Compliance Checks
 	if not compliance_data["checkin_time"]:
 		if total_logged_seconds > 0:
 			compliance_data["is_compliant"] = False
-			compliance_data["reason"] = f"No check-in recorded. {hours} hr {minutes} mins logged{half_day_message}"
+			compliance_data["reason"] = (
+				f"No check-in recorded. {hours} hr {minutes} mins logged{half_day_message}"
+			)
 			return compliance_data
 		else:
 			compliance_data["is_compliant"] = False
@@ -1428,7 +1446,7 @@ def get_employee_leave_status(emp_id, date, status="Approved"):
 			"docstatus": ["!=", 2],
 		},
 		["half_day", "half_day_date", "from_date", "to_date"],
-		order_by="modified desc"
+		order_by="modified desc",
 	)
 	if leave:
 		half_day, half_day_date, from_date, to_date = leave
@@ -1440,10 +1458,13 @@ def get_employee_leave_status(emp_id, date, status="Approved"):
 			elif half_day_date and str(half_day_date) == date_str:
 				return "Half Day"
 		# If not half day for this date, but still in range, it's a full day leave
-		if not half_day or (half_day and (
-			(str(from_date) == str(to_date) and str(from_date) != date_str) or
-			(half_day_date and str(half_day_date) != date_str)
-		)):
+		if not half_day or (
+			half_day
+			and (
+				(str(from_date) == str(to_date) and str(from_date) != date_str)
+				or (half_day_date and str(half_day_date) != date_str)
+			)
+		):
 			return "On Leave"
 		# If half_day is set but doesn't match, treat as full day leave
 		if half_day and (not half_day_date and str(from_date) != str(to_date)):
@@ -1454,6 +1475,7 @@ def get_employee_leave_status(emp_id, date, status="Approved"):
 
 	# Not on leave
 	return None
+
 
 def create_employee_compliance_reports(entries, report_date=None):
 	"""
@@ -1466,20 +1488,22 @@ def create_employee_compliance_reports(entries, report_date=None):
 	"""
 	for e in entries:
 		# build the new document
-		doc = frappe.get_doc({
-			"doctype": "Employee Compliance Report",
-			"employee": e["employee_id"],
-			"report_date": report_date,
-			"checkin": e["checkin"],
-			"checkout": e["checkout"],
-			"reason": e["reason"],
-			"compliant": e["is_compliant"],
-			"total_hours": timedelta(hours=e.get("total_hours", 0)),
-			"expected_hours": timedelta(hours=e.get("expected_hours", 0)),
-			"leave_type": e["leave_type"],
-			"late_entry": e["is_late_entry"],
-			"wfh": e["is_wfh"]
-		})
+		doc = frappe.get_doc(
+			{
+				"doctype": "Employee Compliance Report",
+				"employee": e["employee_id"],
+				"report_date": report_date,
+				"checkin": e["checkin"],
+				"checkout": e["checkout"],
+				"reason": e["reason"],
+				"compliant": e["is_compliant"],
+				"total_hours": timedelta(hours=e.get("total_hours", 0)),
+				"expected_hours": timedelta(hours=e.get("expected_hours", 0)),
+				"leave_type": e["leave_type"],
+				"late_entry": e["is_late_entry"],
+				"wfh": e["is_wfh"],
+			}
+		)
 		# insert into the database
 		doc.insert(ignore_permissions=True)
 
@@ -1500,7 +1524,7 @@ def send_late_report_to_HR():
 		if report.report_type != "Query Report":
 			frappe.log_error(f"Report '{report_name}' is not a Query Report.", "Email Notification")
 			return
-		sql_query = report.query.replace("%%","%")
+		sql_query = report.query.replace("%%", "%")
 		report_data = frappe.db.sql(sql_query, as_dict=True)
 		email_message_html = f"<h3>Weekly Late Report ({today})</h3>"
 		if not report_data:
@@ -1509,34 +1533,32 @@ def send_late_report_to_HR():
 		else:
 			email_message_html += "<p>The following employees were late this week:</p>"
 			email_message_html += "<table border='1'>"
-			email_message_html += "<tr><th>Employee</th><th>Number of Late Entries</th><th>Attendance Dates</th></tr>"
+			email_message_html += (
+				"<tr><th>Employee</th><th>Number of Late Entries</th><th>Attendance Dates</th></tr>"
+			)
 			for record in report_data:
-				employee_name = record.get('employee_name', '')
-				late_count = record.get('late_count', '')
-				late_dates = record.get('late_dates', '')
-				dates = [date.strip() for date in late_dates.split(',')]	
+				employee_name = record.get("employee_name", "")
+				late_count = record.get("late_count", "")
+				late_dates = record.get("late_dates", "")
+				dates = [date.strip() for date in late_dates.split(",")]
 				email_message_html += f"<tr><td style='text-align: center;'>{employee_name}</td><td style='text-align: center;'>{late_count}</td><td>"
 				email_message_html += "<table style='border-collapse: collapse; width: 100%;'><tr>"
 				for i, date in enumerate(dates):
 					border_left = "border-left: 1px solid gray;" if i > 0 else ""
-					email_message_html += (
-						f"<td style='text-align: center; {border_left}'>{date}</td>"
-					)
+					email_message_html += f"<td style='text-align: center; {border_left}'>{date}</td>"
 				email_message_html += "</tr></table></td></tr>"
 			email_message_html += "</table>"
-	
+
 		target_emails = get_hr_manager()
 		frappe.sendmail(
-			recipients=target_emails,
-			subject="Weekly Late Report",
-			message=email_message_html,
-			now=True
+			recipients=target_emails, subject="Weekly Late Report", message=email_message_html, now=True
 		)
 
 	except frappe.DoesNotExistError:
 		frappe.log_error(f"Report '{report_name}' not found.", "Email Notification")
 	except Exception as e:
-		frappe.log_error(f"Error sending Weekly Late Report to HR: {str(e)}", "Email Notification")
+		frappe.log_error(f"Error sending Weekly Late Report to HR: {e!s}", "Email Notification")
+
 
 def send_leave_report_to_HR():
 	"""
@@ -1551,7 +1573,7 @@ def send_leave_report_to_HR():
 		if report.report_type != "Query Report":
 			frappe.log_error(f"Report '{report_name}' is not a Query Report.", "Email Notification")
 			return
-		sql_query = report.query.replace("%%","%")
+		sql_query = report.query.replace("%%", "%")
 		report_data = frappe.db.sql(sql_query, as_dict=True)
 		email_message_html = f"<h3>Weekly Leave Report ({today})</h3>"
 		if not report_data:
@@ -1559,34 +1581,31 @@ def send_leave_report_to_HR():
 		else:
 			email_message_html += "<p>The following employees were on leave this week:</p>"
 			email_message_html += "<table border='1'>"
-			email_message_html += "<tr><th>Employee</th><th>Number of Leaves</th><th>Attendance Dates</th></tr>"
+			email_message_html += (
+				"<tr><th>Employee</th><th>Number of Leaves</th><th>Attendance Dates</th></tr>"
+			)
 			for record in report_data:
-				employee_name = record.get('employee_name', '')
-				leave_count = record.get('leave_count', '')
-				leave_dates = record.get('leave_dates', '')
-				dates = [date.strip() for date in leave_dates.split(',')]	
+				employee_name = record.get("employee_name", "")
+				leave_count = record.get("leave_count", "")
+				leave_dates = record.get("leave_dates", "")
+				dates = [date.strip() for date in leave_dates.split(",")]
 				email_message_html += f"<tr><td style='text-align: center;'>{employee_name}</td><td style='text-align: center;'>{leave_count}</td><td>"
 				email_message_html += "<table style='border-collapse: collapse; width: 100%;'><tr>"
 				for i, date in enumerate(dates):
 					border_left = "border-left: 1px solid gray;" if i > 0 else ""
-					email_message_html += (
-						f"<td style='text-align: center; {border_left}'>{date}</td>"
-					)
+					email_message_html += f"<td style='text-align: center; {border_left}'>{date}</td>"
 				email_message_html += "</tr></table></td></tr>"
 			email_message_html += "</table>"
-	
+
 		target_emails = get_hr_manager()
 		frappe.sendmail(
-			recipients=target_emails,
-			subject="Weekly Leave Report",
-			message=email_message_html,
-			now=True
+			recipients=target_emails, subject="Weekly Leave Report", message=email_message_html, now=True
 		)
 
 	except frappe.DoesNotExistError:
 		frappe.log_error(f"Report '{report_name}' not found.", "Email Notification")
 	except Exception as e:
-		frappe.log_error(f"Error sending Weekly Leave Report to HR: {str(e)}", "Email Notification")
+		frappe.log_error(f"Error sending Weekly Leave Report to HR: {e!s}", "Email Notification")
 
 
 def send_wfh_report_to_HR():
@@ -1594,7 +1613,7 @@ def send_wfh_report_to_HR():
 	Sends the weekly WFH report to HR via email.
 	Fetches data directly from the 'Weekly WFH Report' query.
 	Sends a 'no WFH entries' message if the report is empty.
-	"""	
+	"""
 	try:
 		today = frappe.utils.get_datetime(frappe.utils.get_datetime()).strftime("%d %b %Y")
 		report_name = "Weekly WFH Report"
@@ -1602,58 +1621,54 @@ def send_wfh_report_to_HR():
 		if report.report_type != "Query Report":
 			frappe.log_error(f"Report '{report_name}' is not a Query Report.", "Email Notification")
 			return
-		sql_query = report.query.replace("%%","%")
+		sql_query = report.query.replace("%%", "%")
 		report_data = frappe.db.sql(sql_query, as_dict=True)
 		email_message_html = f"<h3>Weekly WFH Report ({today})</h3>"
 		if not report_data:
 			email_message_html += "<p>No WFH entries found for the week.</p>"
 		else:
-			email_message_html += "<p>The following employees were on WFH this week:</p>"	
+			email_message_html += "<p>The following employees were on WFH this week:</p>"
 			email_message_html += "<table border='1'>"
-			email_message_html += "<tr><th>Employee</th><th>Number of WFH Days</th><th>Attendance Dates</th></tr>"
+			email_message_html += (
+				"<tr><th>Employee</th><th>Number of WFH Days</th><th>Attendance Dates</th></tr>"
+			)
 
 			for record in report_data:
-				employee_name = record.get('employee_name', '')
-				wfh_count = record.get('total_days', '')
-				wfh_date_ranges = record.get('wfh_date_ranges', '')
+				employee_name = record.get("employee_name", "")
+				wfh_count = record.get("total_days", "")
+				wfh_date_ranges = record.get("wfh_date_ranges", "")
 
-				dates = [date.strip() for date in wfh_date_ranges.split(',')]
+				dates = [date.strip() for date in wfh_date_ranges.split(",")]
 
 				email_message_html += f"<tr><td style='text-align: center;'>{employee_name}</td><td style='text-align: center;'>{wfh_count}</td><td>"
 				email_message_html += "<table style='border-collapse: collapse; width: 100%;'><tr>"
 
 				for i, date in enumerate(dates):
 					border_left = "border-left: 1px solid gray;" if i > 0 else ""
-					email_message_html += (
-						f"<td style='text-align: center; {border_left}'>{date}</td>"
-					)
+					email_message_html += f"<td style='text-align: center; {border_left}'>{date}</td>"
 
 				email_message_html += "</tr></table></td></tr>"
 
 			email_message_html += "</table>"
-	
+
 		target_emails = get_hr_manager()
 		frappe.sendmail(
-			recipients=target_emails,
-			subject="Weekly WFH Report",
-			message=email_message_html,
-			now=True
+			recipients=target_emails, subject="Weekly WFH Report", message=email_message_html, now=True
 		)
 
 	except frappe.DoesNotExistError:
 		frappe.log_error(f"Report '{report_name}' not found.", "Email Notification")
 	except Exception as e:
-		frappe.log_error(f"Error sending Weekly WFH Report to HR: {str(e)}", "Email Notification")
-	
+		frappe.log_error(f"Error sending Weekly WFH Report to HR: {e!s}", "Email Notification")
+
+
 def get_hr_manager():
 	"""
 	Returns a list of email addresses of users with the 'HR Manager' role.
 	"""
 	# First, find all users who have the 'HR Manager' role assigned
 	users_with_role = frappe.get_all(
-		"Has Role",
-		filters={"role": "HR Manager", "parenttype": "User"},
-		fields=["parent"]
+		"Has Role", filters={"role": "HR Manager", "parenttype": "User"}, fields=["parent"]
 	)
 
 	# Extract user IDs
@@ -1663,14 +1678,11 @@ def get_hr_manager():
 		return []
 
 	# Now get their emails
-	users = frappe.get_all(
-		"User",
-		filters={"name": ["in", user_ids], "enabled": 1},
-		fields=["email"]
-	)
+	users = frappe.get_all("User", filters={"name": ["in", user_ids], "enabled": 1}, fields=["email"])
 
 	# Return email addresses
 	return [user["email"] for user in users if user.get("email")]
+
 
 # weekly employee clockify summary report
 def send_weekly_time_report():
@@ -1701,21 +1713,16 @@ def send_weekly_time_report():
 
 	# Process each employee's time entries in all workspaces
 	employee_reports = collect_employee_reports(
-		workspace_users,
-		start_date,
-		end_date,
-		custom_api_key,
-		public_holidays_in_week,
-		working_days_in_week
+		workspace_users, start_date, end_date, custom_api_key, public_holidays_in_week, working_days_in_week
 	)
 
 	# Send reports via email and Slack
 	for report in employee_reports:
 		# Format email content
 		email_content = generate_email_content(report)
-		recipients = [report['email']]
-		if report.get('team_lead'):
-			recipients.append(report['team_lead'])
+		recipients = [report["email"]]
+		if report.get("team_lead"):
+			recipients.append(report["team_lead"])
 		# Send email as HTML
 		frappe.sendmail(
 			recipients=recipients,
@@ -1728,7 +1735,7 @@ def send_weekly_time_report():
 		slack_message = html_to_slack_plaintext(email_content)
 
 		# Create Notification Log
-		hr_notf = frappe.get_doc(
+		frappe.get_doc(
 			{
 				"doctype": "HR Notifications",
 				"subject": f"Weekly HR Summary Report for {report['employee_name']}",
@@ -1736,16 +1743,17 @@ def send_weekly_time_report():
 				"user": [{"user": report["email"]}],
 				"send_push": 0,
 				"send_slack": 1,
-				"send_email": 0
+				"send_email": 0,
 			}
 		).insert(ignore_permissions=True)
 
 
-
-def process_employee_workspaces(emp_data, start_date, end_date, custom_api_key, public_holidays_in_week, working_days_in_week):
+def process_employee_workspaces(
+	emp_data, start_date, end_date, custom_api_key, public_holidays_in_week, working_days_in_week
+):
 	"""
 	Process all workspaces for a single employee and generate their reports.
-	
+
 	Args:
 		emp_data (dict): Employee data containing user_id, workspace_ids, etc.
 		start_date (datetime): Start date for the report
@@ -1753,7 +1761,7 @@ def process_employee_workspaces(emp_data, start_date, end_date, custom_api_key, 
 		custom_api_key (str): Clockify API key
 		public_holidays_in_week (dict): Dictionary of public holidays
 		working_days_in_week (int): Number of working days in the week
-		
+
 	Returns:
 		tuple: (employee_weekly_reports, late_entries_count, wfh_days_count)
 	"""
@@ -1770,7 +1778,7 @@ def process_employee_workspaces(emp_data, start_date, end_date, custom_api_key, 
 	working_days_in_week = working_days_in_week - leave_count
 	if working_days_in_week < 0:
 		working_days_in_week = 0
-	
+
 	hr_settings = frappe.get_single("HR Settings")
 	expected_hours = hr_settings.standard_working_hours
 
@@ -1778,10 +1786,14 @@ def process_employee_workspaces(emp_data, start_date, end_date, custom_api_key, 
 	employee_weekly_reports = []
 
 	# Fetch and process Late Entries in a week
-	late_entries_count = get_late_entries_count(emp_data["employee"], start_date, end_date - timedelta(days=1))
+	late_entries_count = get_late_entries_count(
+		emp_data["employee"], start_date, end_date - timedelta(days=1)
+	)
 
 	# Fetch and process Work From Home in a week
-	wfh_days_count = get_wfh_days_count(emp_data["employee"], start_date, end_date - timedelta(days=1), status="Approved")
+	wfh_days_count = get_wfh_days_count(
+		emp_data["employee"], start_date, end_date - timedelta(days=1), status="Approved"
+	)
 
 	user_doc = frappe.get_doc("User", user_id)
 	is_clockify_active = user_doc.get("is_clockify_active")
@@ -1791,7 +1803,9 @@ def process_employee_workspaces(emp_data, start_date, end_date, custom_api_key, 
 
 	# Process each workspace
 	for workspace_id in workspaces:
-		task_id = get_clockify_report_task_id(workspace_id, start_date, end_date - timedelta(days=1), user_id, custom_api_key)
+		task_id = get_clockify_report_task_id(
+			workspace_id, start_date, end_date - timedelta(days=1), user_id, custom_api_key
+		)
 		if task_id:
 			report_data = get_clockify_report_result(workspace_id, task_id, custom_api_key)
 			if report_data:
@@ -1799,28 +1813,28 @@ def process_employee_workspaces(emp_data, start_date, end_date, custom_api_key, 
 				chart = report_data.get("chart", {})
 				group_one = report_data.get("groupOne", {})
 				weekly_report = generate_weekly_report(
-					start_date, 
-					end_date - timedelta(days=1), 
-					emp_data["employee"], 
-					user_id, 
-					totals, 
-					chart, 
-					group_one, 
-					expected_hours, 
-					public_holidays_in_week, 
-					working_days_in_week
+					start_date,
+					end_date - timedelta(days=1),
+					emp_data["employee"],
+					user_id,
+					totals,
+					chart,
+					group_one,
+					expected_hours,
+					public_holidays_in_week,
+					working_days_in_week,
 				)
-				employee_weekly_reports.append({
-					"workspace_id": workspace_id,
-					"weekly_report": weekly_report
-				})
-	
+				employee_weekly_reports.append({"workspace_id": workspace_id, "weekly_report": weekly_report})
+
 	return employee_weekly_reports, late_entries_count, wfh_days_count
 
-def collect_employee_reports(workspace_users, start_date, end_date, custom_api_key, public_holidays_in_week, working_days_in_week):
+
+def collect_employee_reports(
+	workspace_users, start_date, end_date, custom_api_key, public_holidays_in_week, working_days_in_week
+):
 	"""
 	Collect reports for all employees from their respective workspaces.
-	
+
 	Args:
 		workspace_users (dict): Dictionary of workspace users
 		start_date (datetime): Start date for the report
@@ -1828,34 +1842,32 @@ def collect_employee_reports(workspace_users, start_date, end_date, custom_api_k
 		custom_api_key (str): Clockify API key
 		public_holidays_in_week (dict): Dictionary of public holidays
 		working_days_in_week (int): Number of working days in the week
-		
+
 	Returns:
 		list: List of employee reports
 	"""
 	employee_reports = []
-	
+
 	for email, emp_data in workspace_users.items():
 		employee_weekly_reports, late_entries_count, wfh_days_count = process_employee_workspaces(
-			emp_data, 
-			start_date, 
-			end_date, 
-			custom_api_key, 
-			public_holidays_in_week, 
-			working_days_in_week
+			emp_data, start_date, end_date, custom_api_key, public_holidays_in_week, working_days_in_week
 		)
 		team_lead = frappe.db.get_value("Employee", {"user_id": email}, "team_lead")
 		if employee_weekly_reports:
-			employee_reports.append({
-				"employee": emp_data["employee"],
-				"employee_name": emp_data["employee_name"],
-				"email": email,
-				"team_lead": team_lead,
-				"weekly_reports": employee_weekly_reports,
-				"late_entries_count": late_entries_count,
-				"wfh_days_count": wfh_days_count
-			})
-	
+			employee_reports.append(
+				{
+					"employee": emp_data["employee"],
+					"employee_name": emp_data["employee_name"],
+					"email": email,
+					"team_lead": team_lead,
+					"weekly_reports": employee_weekly_reports,
+					"late_entries_count": late_entries_count,
+					"wfh_days_count": wfh_days_count,
+				}
+			)
+
 	return employee_reports
+
 
 def generate_summary_section(weekly_report, report):
 	"""Generate the summary section of the report (hours, late entries, leaves, WFH)"""
@@ -1863,15 +1875,22 @@ def generate_summary_section(weekly_report, report):
 	content += f"<strong>Total Hours:</strong> {format_hours_to_hhmm(weekly_report['total_hours'])}<br>"
 	content += f"<strong>Expected Hours:</strong> {format_hours_to_hhmm(weekly_report['expected_hours'])}<br>"
 	content += f"<strong>Total Late Entries:</strong> {report['late_entries_count'] if report['late_entries_count'] else 0}<br>"
-	
+
 	# Calculate leaves
-	leave_count = sum(1 if day.get("leave_status") == "On Leave" else 0.5 if day.get("leave_status") == "Half Day" else 0 
-					for day in weekly_report.get("week_breakdown", []))
+	leave_count = sum(
+		1 if day.get("leave_status") == "On Leave" else 0.5 if day.get("leave_status") == "Half Day" else 0
+		for day in weekly_report.get("week_breakdown", [])
+	)
 	content += f"<strong>Total Leaves Taken:</strong> {leave_count:.1f}<br>"
-	if weekly_report.get('total_unapproved_leaves'):
-		content += f"<strong>Total Unapproved Leaves:</strong> {weekly_report.get('total_unapproved_leaves')}<br>"
-	content += f"<strong>Total WFH Days:</strong> {report['wfh_days_count'] if report['wfh_days_count'] else 0}<br>"
+	if weekly_report.get("total_unapproved_leaves"):
+		content += (
+			f"<strong>Total Unapproved Leaves:</strong> {weekly_report.get('total_unapproved_leaves')}<br>"
+		)
+	content += (
+		f"<strong>Total WFH Days:</strong> {report['wfh_days_count'] if report['wfh_days_count'] else 0}<br>"
+	)
 	return content
+
 
 def generate_daily_breakdown_section(weekly_report):
 	"""Generate the daily breakdown section of the report"""
@@ -1880,13 +1899,14 @@ def generate_daily_breakdown_section(weekly_report):
 		date = day["date"]
 		total_time = day["total_time"]
 		formatted_date = date.strftime("%A, %B %d, %Y")
-		leave = f" ({day['leave_status']})" if day['leave_status'] in ["On Leave", "Half Day"] else ""
-		public_holiday = f" (Public Holiday)" if day['is_public_holiday'] else ""
+		leave = f" ({day['leave_status']})" if day["leave_status"] in ["On Leave", "Half Day"] else ""
+		public_holiday = " (Public Holiday)" if day["is_public_holiday"] else ""
 		content += f"<strong>{formatted_date}</strong>: {format_hours_to_hhmm(total_time)} {leave}{public_holiday}<br>"
 
 		for project in day.get("projects", []):
 			content += f"- Project: <strong>{project['project_name']}</strong> — Time Spent: {format_hours_to_hhmm(project['time_spent'])}<br>"
 	return content
+
 
 def generate_missing_days_section(weekly_report):
 	"""Generate the missing days section of the report"""
@@ -1898,14 +1918,18 @@ def generate_missing_days_section(weekly_report):
 			content += f"{formatted_date}<br>"
 	return content
 
+
 def generate_project_breakdown_section(weekly_report):
 	"""Generate the project breakdown section of the report"""
 	content = "<br><strong>Project Breakdown:</strong><br>"
 	for project in weekly_report.get("project_breakdown", []):
 		content += f"<strong>Project:</strong> {project['project_name']} — <strong>Total Duration:</strong> {format_hours_to_hhmm(project['total_duration'])}<br>"
 		for task in project.get("tasks", []):
-			content += f"— Task: {task['task_name']} — Duration: {format_hours_to_hhmm(task['task_duration'])}<br>"
+			content += (
+				f"— Task: {task['task_name']} — Duration: {format_hours_to_hhmm(task['task_duration'])}<br>"
+			)
 	return content
+
 
 def generate_email_content(report):
 	"""Generate the complete email content for a report"""
@@ -1913,7 +1937,7 @@ def generate_email_content(report):
 
 	for workspace_report in report.get("weekly_reports", []):
 		weekly_report = workspace_report["weekly_report"]
-		
+
 		# Generate each section
 		email_content += generate_summary_section(weekly_report, report)
 		email_content += generate_daily_breakdown_section(weekly_report)
@@ -1922,7 +1946,19 @@ def generate_email_content(report):
 
 	return email_content
 
-def generate_weekly_report(start_date, end_date, employee_id, user_id, totals, chart, group_one, expected_hours, public_holidays_in_week, working_days_in_week):
+
+def generate_weekly_report(
+	start_date,
+	end_date,
+	employee_id,
+	user_id,
+	totals,
+	chart,
+	group_one,
+	expected_hours,
+	public_holidays_in_week,
+	working_days_in_week,
+):
 	"""
 	Generate the weekly report by processing totals, chart, and other data for each employee.
 	"""
@@ -1947,56 +1983,55 @@ def generate_weekly_report(start_date, end_date, employee_id, user_id, totals, c
 
 	return weekly_report
 
+
 def process_project_breakdown(group_one, user_id):
 	"""
 	Process project breakdown from Clockify data.
-	
+
 	Args:
 		group_one (list): List of projects from Clockify
 		user_id (str): Clockify user ID
-		
+
 	Returns:
 		list: List of project information with tasks
 	"""
 	project_breakdown = []
-	
+
 	for project in group_one:
 		project_info = {
 			"project_name": project["name"],
-			"total_duration": flt(project["duration"] / 3600,2),
-			"tasks": []
+			"total_duration": flt(project["duration"] / 3600, 2),
+			"tasks": [],
 		}
 
 		for task in project.get("children", []):
-			task_duration = flt(task["duration"] / 3600,2)
-			task_info = {
-				"task_name": task.get("name", "Unnamed"),
-				"task_duration": task_duration
-			}
+			task_duration = flt(task["duration"] / 3600, 2)
+			task_info = {"task_name": task.get("name", "Unnamed"), "task_duration": task_duration}
 			project_info["tasks"].append(task_info)
 
 		project_breakdown.append(project_info)
-		
+
 	return project_breakdown
+
 
 def process_daily_breakdown(start_date, end_date, employee_id, chart, public_holidays_in_week):
 	"""
 	Process daily breakdown for the week.
-	
+
 	Args:
 		start_date (datetime): Start date of the week
 		end_date (datetime): End date of the week
 		employee_id (str): Employee ID
 		chart (dict): Clockify chart data
 		public_holidays_in_week (dict): Dictionary of public holidays
-		
+
 	Returns:
 		tuple: (week_breakdown list, missing_days list)
 	"""
 	week_breakdown = []
 	missing_days = []
 	current_date = start_date
-	
+
 	while current_date <= end_date:
 		# Only consider approved leaves for compliance
 		leave_status = get_employee_leave_status(employee_id, current_date.date(), status="Approved")
@@ -2006,7 +2041,12 @@ def process_daily_breakdown(start_date, end_date, employee_id, chart, public_hol
 
 		is_public_holiday = public_holidays_in_week.get(current_date.date())
 		# Mark as missing if < 1 hour and not a public holiday and no leave applied
-		if day_total_time < 1 and is_public_holiday is None and current_date.weekday() < 5 and leave_status not in ["On Leave", "Half Day"]:
+		if (
+			day_total_time < 1
+			and is_public_holiday is None
+			and current_date.weekday() < 5
+			and leave_status not in ["On Leave", "Half Day"]
+		):
 			missing_days.append(current_date)
 
 		# Build daily report (0-hour days included)
@@ -2014,23 +2054,25 @@ def process_daily_breakdown(start_date, end_date, employee_id, chart, public_hol
 			"date": current_date,
 			"total_time": day_total_time,
 			"leave_status": leave_status,
-			"is_public_holiday": True if is_public_holiday is not None and current_date.weekday() < 5 else False,
+			"is_public_holiday": True
+			if is_public_holiday is not None and current_date.weekday() < 5
+			else False,
 			"projects": [],
 		}
 
 		for entry in daily_entries:
-			daily_report["projects"].append({
-				"project_name": entry["projectName"],
-				"time_spent": entry["totalTime"] / 3600
-			})
+			daily_report["projects"].append(
+				{"project_name": entry["projectName"], "time_spent": entry["totalTime"] / 3600}
+			)
 
 		# Only add weekends if hours > 0
-		if day_total_time > 0 or (current_date.weekday() < 5):  
+		if day_total_time > 0 or (current_date.weekday() < 5):
 			week_breakdown.append(daily_report)
 
 		current_date += timedelta(days=1)
-		
+
 	return week_breakdown, missing_days
+
 
 def html_to_slack_plaintext(html):
 	# Replace <br> with newline
@@ -2044,6 +2086,7 @@ def html_to_slack_plaintext(html):
 
 	return text
 
+
 def get_public_holidays_in_week(start_date, end_date):
 	"""
 	Returns a dictionary with dates as keys and whether they are public holidays as values.
@@ -2056,13 +2099,11 @@ def get_public_holidays_in_week(start_date, end_date):
 		current_date += timedelta(days=1)
 	return public_holidays
 
+
 def get_clockify_report_task_id(workspace_id, start_date, end_date, user_id, api_key):
 	url = f"https://app.clockify.me/report/workspaces/{workspace_id}/async/reports/summary"
-	
-	headers = {
-		"Content-Type": "application/json",
-		"X-Api-Key": api_key
-	}
+
+	headers = {"Content-Type": "application/json", "X-Api-Key": api_key}
 	payload = {
 		"dateRangeStart": start_date.strftime("%Y-%m-%dT00:00:00.000Z"),
 		"dateRangeEnd": end_date.strftime("%Y-%m-%dT23:59:59.999Z"),
@@ -2081,19 +2122,19 @@ def get_clockify_report_task_id(workspace_id, start_date, end_date, user_id, api
 			"contains": "CONTAINS",
 			"ids": [user_id],
 			"status": "ACTIVE_WITH_PENDING",
-			"numberOfDeleted": 0
+			"numberOfDeleted": 0,
 		},
 		"userGroups": {
 			"contains": "CONTAINS",
 			"ids": [],
 			"status": "ACTIVE_WITH_PENDING",
-			"numberOfDeleted": 0
+			"numberOfDeleted": 0,
 		},
 		"summaryFilter": {
 			"sortColumn": "DURATION",
 			"groups": ["PROJECT", "TASK", "TIMEENTRY"],
-			"summaryChartType": "PROJECT"
-		}
+			"summaryChartType": "PROJECT",
+		},
 	}
 
 	response = requests.post(url, headers=headers, json=payload)
@@ -2101,19 +2142,21 @@ def get_clockify_report_task_id(workspace_id, start_date, end_date, user_id, api
 		return response.json().get("reportTaskId")
 	else:
 		error_message = f"Error: {response.status_code} - {response.text}"
-		frappe.log_error(message=error_message, title="Clockify Report Task ID Fetch Error for Clockify Summary Report")
+		frappe.log_error(
+			message=error_message, title="Clockify Report Task ID Fetch Error for Clockify Summary Report"
+		)
 		return None
-	
+
 
 import time
+
+
 def get_clockify_report_result(workspace_id, report_task_id, api_key, max_retries=3, delay=1.5):
 	url = f"https://app.clockify.me/report/workspaces/{workspace_id}/async/reports/summary/{report_task_id}"
-	
-	headers = {
-		"X-Api-Key": api_key
-	}
 
-	for attempt in range(max_retries):
+	headers = {"X-Api-Key": api_key}
+
+	for _attempt in range(max_retries):
 		try:
 			response = requests.get(url, headers=headers)
 
@@ -2123,16 +2166,21 @@ def get_clockify_report_result(workspace_id, report_task_id, api_key, max_retrie
 				time.sleep(delay)
 			else:
 				error_message = f"Error: {response.status_code} - {response.text}"
-				frappe.log_error(message=error_message, title="Clockify Report Fetch Error for Clockify Summary Report")
+				frappe.log_error(
+					message=error_message, title="Clockify Report Fetch Error for Clockify Summary Report"
+				)
 				return None
 		except requests.exceptions.RequestException as e:
 			error_message = f"Request failed: {e}"
-			frappe.log_error(message=error_message, title="Clockify Report Fetch Error for Clockify Summary Report")
+			frappe.log_error(
+				message=error_message, title="Clockify Report Fetch Error for Clockify Summary Report"
+			)
 			time.sleep(delay)
 
 	error_message = "Max retries reached. Report is still not ready."
 	frappe.log_error(message=error_message, title="Clockify Report Fetch Error for Clockify Summary Report")
 	return None
+
 
 def get_late_entries_count(employee_id, start_date, end_date):
 	late_entries = frappe.get_all(
@@ -2141,13 +2189,14 @@ def get_late_entries_count(employee_id, start_date, end_date):
 			"employee": employee_id,
 			"late_entry": 1,
 			"docstatus": ["!=", 2],
-			"attendance_date": ["between", [start_date.date(), end_date.date()]]
+			"attendance_date": ["between", [start_date.date(), end_date.date()]],
 		},
-		fields=["name"]
+		fields=["name"],
 	)
 	return len(late_entries)
 
-def get_wfh_days_count(employee_id, start_date, end_date, status = "Approved"):
+
+def get_wfh_days_count(employee_id, start_date, end_date, status="Approved"):
 	# status can be Approved, Requested, Approved , ["Approved", "Requested"]
 
 	# Prepare status filter for frappe.db.get_value
@@ -2162,31 +2211,33 @@ def get_wfh_days_count(employee_id, start_date, end_date, status = "Approved"):
 			"employee": employee_id,
 			"docstatus": ["!=", 2],
 			"status": status_filter,
-			"from_date": ["between", [start_date.date(), end_date.date()]]
+			"from_date": ["between", [start_date.date(), end_date.date()]],
 		},
-		fields=["total_days"]
+		fields=["total_days"],
 	)
 	return sum(day["total_days"] for day in wfh_days)
-	
+
 
 def generate_weekly_compliance_report_content(report_data, start_date, end_date):
 	"""
 	Generate plain text content for the weekly time tracking report, suitable for Slack.
-	
+
 	Args:
 		report_data (list): List of employee report dictionaries
 		start_date (datetime): Start date of the report period
 		end_date (datetime): End date of the report period
-		
+
 	Returns:
 		str: Plain text formatted report content
 	"""
-	report_content = f"Weekly HR Non-Compliance Report\n"
-	report_content += f"Report Period: {start_date.strftime('%d %b %Y')} to {end_date.strftime('%d %b %Y')}\n\n"
+	report_content = "Weekly HR Non-Compliance Report\n"
+	report_content += (
+		f"Report Period: {start_date.strftime('%d %b %Y')} to {end_date.strftime('%d %b %Y')}\n\n"
+	)
 
 	# Add summary table
 	header = (
-		f"{'Employee Name':<20} | {'Working Days':<12} | {'Leave Requests':<15} | {'Expected Hours':<15} | " 
+		f"{'Employee Name':<20} | {'Working Days':<12} | {'Leave Requests':<15} | {'Expected Hours':<15} | "
 		f"{'Daily Clockify Logged Hours':<20} | {'EOW Clockify Hours':<15} | {'Hours Difference':<15} | {'Status':<15}\n"
 	)
 	report_content += header
@@ -2200,10 +2251,9 @@ def generate_weekly_compliance_report_content(report_data, start_date, end_date)
 		status = "Non-Compliant"
 		hours_diff_display = f"-{format_hours_to_hhmm(abs(hours_diff))}"
 
-
 		row = (
-			f"{employee['name']:<20} | {str(employee['working_days_in_week']):<12} | "
-			f"{str(employee['open_leave_requests']):<15} | "
+			f"{employee['name']:<20} | {employee['working_days_in_week']!s:<12} | "
+			f"{employee['open_leave_requests']!s:<15} | "
 			f"{format_hours_to_hhmm(employee['expected_hours']):<15} | "
 			f"{format_hours_to_hhmm(employee['logged_hours_daily_sum']):<27} | "
 			f"{format_hours_to_hhmm(employee['logged_hours']):<15} | "
@@ -2218,18 +2268,19 @@ def generate_weekly_compliance_report_content(report_data, start_date, end_date)
 	return report_content
 
 
-
-def process_weekly_employee_compliance_data(emp_data, start_date, end_date, custom_api_key, working_days_in_week):
+def process_weekly_employee_compliance_data(
+	emp_data, start_date, end_date, custom_api_key, working_days_in_week
+):
 	"""
 	Process time data for a single employee.
-	
+
 	Args:
 		emp_data (dict): Employee data containing name, user_id, workspaces, etc.
 		start_date (datetime): Start date of the report period
 		end_date (datetime): End date of the report period
 		custom_api_key (str): Clockify API key
 		working_days_in_week (int): Number of working days in the period
-		
+
 	Returns:
 		dict: Employee report data or None if processing fails
 	"""
@@ -2244,7 +2295,7 @@ def process_weekly_employee_compliance_data(emp_data, start_date, end_date, cust
 	hr_settings = frappe.get_single("HR Settings")
 	standard_working_hours = hr_settings.standard_working_hours
 	expected_hours = standard_working_hours * working_days_in_week
-	
+
 	# Get total logged hours from Clockify
 	total_logged_hours = 0
 	for workspace_id in workspaces:
@@ -2258,18 +2309,25 @@ def process_weekly_employee_compliance_data(emp_data, start_date, end_date, cust
 	hours_difference = expected_hours - total_logged_hours
 
 	# Get daily sum from Employee Compliance Report
-	daily_sum_in_seconds = frappe.db.sql("""
+	daily_sum_in_seconds = (
+		frappe.db.sql(
+			"""
 		SELECT SUM(total_hours) as daily_sum
 		FROM `tabEmployee Compliance Report`
 		WHERE employee = %s
 		AND report_date BETWEEN %s AND %s
-	""", (emp_data["employee"], start_date.date(), end_date.date()), as_dict=True)[0].get('daily_sum') or 0
-	
+	""",
+			(emp_data["employee"], start_date.date(), end_date.date()),
+			as_dict=True,
+		)[0].get("daily_sum")
+		or 0
+	)
+
 	daily_sum = (daily_sum_in_seconds or 0) / 3600
-	
+
 	# Calculate difference between logged hours and daily sum
 	daily_weekly_difference = total_logged_hours - daily_sum
-	
+
 	# Create employee report
 	employee_report = {
 		"name": employee_name,
@@ -2279,10 +2337,11 @@ def process_weekly_employee_compliance_data(emp_data, start_date, end_date, cust
 		"expected_hours": round(expected_hours, 2),
 		"hours_difference": round(hours_difference, 2),
 		"logged_hours_daily_sum": round(daily_sum, 2),
-		"daily_weekly_difference": round(daily_weekly_difference, 2)
+		"daily_weekly_difference": round(daily_weekly_difference, 2),
 	}
 
 	return employee_report
+
 
 def send_weekly_compliance_report_to_HR():
 	"""
@@ -2300,7 +2359,7 @@ def send_weekly_compliance_report_to_HR():
 	start_date = end_date - timedelta(days=7)
 	# Get all active employees
 	active_employees = get_all_active_employees()
-	
+
 	# Fetch users across all workspaces
 	workspace_users = fetch_clockify_workspace_users(custom_api_key, workspace_ids, active_employees)
 	public_holidays_in_week = get_public_holidays_in_week(start_date, end_date)
@@ -2314,22 +2373,17 @@ def send_weekly_compliance_report_to_HR():
 	report_data = []
 
 	# Process each employee
-	for email, emp_data in workspace_users.items():
+	for emp_data in workspace_users.values():
 		employee_report = process_weekly_employee_compliance_data(
-			emp_data,
-			start_date,
-			end_date - timedelta(days=1),
-			custom_api_key,
-			working_days_in_week
+			emp_data, start_date, end_date - timedelta(days=1), custom_api_key, working_days_in_week
 		)
-		
+
 		if employee_report:
 			report_data.append(employee_report)
 
 	# Generate slack content for non-compliant employees only
 	non_compliant_employees = [
-		employee for employee in report_data 
-		if employee["logged_hours"] < (employee["expected_hours"] * 0.9)
+		employee for employee in report_data if employee["logged_hours"] < (employee["expected_hours"] * 0.9)
 	]
 
 	if non_compliant_employees:
@@ -2352,28 +2406,26 @@ def send_weekly_compliance_report_to_HR():
 	target_emails = get_hr_manager()
 	if target_emails:
 		frappe.sendmail(
-			recipients=target_emails,
-			subject="Weekly HR Compliance Report",
-			message=email_content,
-			now=True
+			recipients=target_emails, subject="Weekly HR Compliance Report", message=email_content, now=True
 		)
+
 
 def get_leave_count(employee, start_date, end_date, status="Approved"):
 	"""
 	Calculate total leave days for an employee within a date range.
 	Full day leave counts as 1, half day leave counts as 0.5.
-	
+
 	Args:
 		employee (str): Employee ID
 		start_date (datetime): Start date of the period
 		end_date (datetime): End date of the period
-		
+
 	Returns:
 		float: Total leave days
 	"""
 	leave_count = 0
 	current_date = start_date
-	
+
 	while current_date < end_date:
 		leave_status = get_employee_leave_status(employee, current_date.date(), status)
 		if leave_status == "On Leave":
@@ -2381,12 +2433,13 @@ def get_leave_count(employee, start_date, end_date, status="Approved"):
 		elif leave_status == "Half Day":
 			leave_count += 0.5
 		current_date += timedelta(days=1)
-		
+
 	return leave_count
+
 
 def format_hours_to_hhmm(hours_float):
 	"""Converts a float representing hours into an 'Xh Ym' string, omitting zero values."""
-	if not isinstance(hours_float, (int, float)):
+	if not isinstance(hours_float, int | float):
 		return "0h"
 	hours = int(hours_float)
 	minutes = int((hours_float * 60) % 60)
@@ -2399,21 +2452,22 @@ def format_hours_to_hhmm(hours_float):
 		return "0h"
 	return " ".join(parts)
 
+
 def generate_weekly_compliance_email_content(report_data, start_date, end_date):
 	"""
 	Generate HTML content for the weekly compliance report email.
-	
+
 	Args:
 		report_data (list): List of employee report dictionaries
 		start_date (datetime): Start date of the report period
 		end_date (datetime): End date of the report period
-		
+
 	Returns:
 		str: HTML formatted report content
 	"""
-	report_content = f"<h3>Weekly HR Compliance Report</h3>"
+	report_content = "<h3>Weekly HR Compliance Report</h3>"
 	report_content += f"<p><strong>Report Period:</strong> {start_date.strftime('%d %b %Y')} to {end_date.strftime('%d %b %Y')}</p>"
-	
+
 	report_content += "<table border='1' style='border-collapse: collapse; width: 100%;'>"
 	report_content += "<tr style='background-color: #f2f2f2;'>"
 	report_content += "<th>Employee Name</th><th>Working Days</th><th>Open Leave Requests</th><th>Expected Hours</th><th>Daily Clockify Logged Hours</th><th>EOW Clockify Hours</th><th>Hours Difference</th><th>Status</th>"
@@ -2421,7 +2475,7 @@ def generate_weekly_compliance_email_content(report_data, start_date, end_date):
 
 	for employee in report_data:
 		hours_diff = employee["logged_hours"] - employee["expected_hours"]
-		
+
 		if hours_diff >= 0:
 			status = "Compliant"
 			hours_diff_display = f"+{format_hours_to_hhmm(hours_diff)}"
@@ -2437,7 +2491,7 @@ def generate_weekly_compliance_email_content(report_data, start_date, end_date):
 				row_color = "#e6ffe6"  # Light green background
 				text_color = "#006600"  # Dark green text
 			hours_diff_display = f"-{format_hours_to_hhmm(abs(hours_diff))}"
-		
+
 		report_content += f"<tr style='background-color: {row_color}; color: {text_color};'>"
 		report_content += f"<td>{employee['name']}</td>"
 		report_content += f"<td>{employee['working_days_in_week']}</td>"
@@ -2455,6 +2509,4 @@ def generate_weekly_compliance_email_content(report_data, start_date, end_date):
 	report_content += "<strong>Hours Difference</strong> is the difference between <strong>Expected Hours</strong> and <strong>EOW Clockify Hours</strong>.<br>"
 	report_content += "If the <strong>Hours Difference</strong> is more than <strong>10%</strong>, the employee is marked as <strong>Non-Compliant</strong>.<br>"
 
-
 	return report_content
-

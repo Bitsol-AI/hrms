@@ -10,7 +10,25 @@ sudo apt install libcups2-dev redis-server mariadb-client
 
 pip install frappe-bench
 
-git clone https://github.com/Bitsol-Technologies/frappe --branch "$BRANCH_TO_CLONE" --depth 1
+# payments and lending have no -hotfix or -dev branches
+release_branch=${BRANCH_TO_CLONE%"-hotfix"}
+release_branch=${release_branch%"-dev"}
+
+# An update to a new Frappe version spans our frappe, erpnext and hrms, and each needs the others.
+# Test its branches together instead of with the old versions.
+update_branch() {
+    case "$GITHUB_HEAD_REF" in
+        chore/update-frappe-*)
+            if git ls-remote --exit-code --heads "$1" "$GITHUB_HEAD_REF" > /dev/null; then
+                echo "$GITHUB_HEAD_REF"
+                return
+            fi
+            ;;
+    esac
+    echo "$2"
+}
+
+git clone https://github.com/Bitsol-Technologies/frappe --branch "$(update_branch https://github.com/Bitsol-Technologies/frappe "$BRANCH_TO_CLONE")" --depth 1
 bench init --skip-assets --frappe-path ~/frappe --python "$(which python)" frappe-bench
 
 mkdir ~/frappe-bench/sites/test_site
@@ -43,9 +61,9 @@ sed -i 's/schedule:/# schedule:/g' Procfile
 sed -i 's/socketio:/# socketio:/g' Procfile
 sed -i 's/redis_socketio:/# redis_socketio:/g' Procfile
 
-bench get-app payments --branch ${BRANCH_TO_CLONE%"-hotfix"}
-bench get-app https://github.com/Bitsol-Technologies/erpnext --branch "$BRANCH_TO_CLONE" --resolve-deps
-bench get-app https://github.com/frappe/lending --branch ${BRANCH_TO_CLONE%"-hotfix"}
+bench get-app payments --branch "$release_branch"
+bench get-app https://github.com/Bitsol-Technologies/erpnext --branch "$(update_branch https://github.com/Bitsol-Technologies/erpnext "$BRANCH_TO_CLONE")" --resolve-deps
+bench get-app https://github.com/frappe/lending --branch "$release_branch"
 # hrms imports fcm_notification for push notifications
 bench get-app https://github.com/Bitsol-AI/erpnext_fcm
 bench get-app hrms "${GITHUB_WORKSPACE}"

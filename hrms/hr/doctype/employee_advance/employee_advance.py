@@ -27,6 +27,7 @@ class EmployeeAdvance(Document):
 
 	def validate(self):
 		validate_active_employee(self.employee)
+		self.validate_advance_amount()
 		self.validate_exchange_rate()
 		self.validate_advance_account_type()
 		self.set_status()
@@ -61,6 +62,10 @@ class EmployeeAdvance(Document):
 	def publish_update(self):
 		employee_user = frappe.db.get_value("Employee", self.employee, "user_id", cache=True)
 		hrms.refetch_resource("hrms:employee_advance_balance", employee_user)
+
+	def validate_advance_amount(self):
+		if flt(self.advance_amount) <= 0:
+			frappe.throw(_("Advance Amount must be greater than zero."))
 
 	def validate_exchange_rate(self):
 		if not self.exchange_rate:
@@ -327,20 +332,44 @@ def create_return_through_additional_salary(doc):
 
 @frappe.whitelist()
 def make_return_entry(
-	employee,
-	company,
-	employee_advance_name,
-	return_amount,
-	advance_account,
-	currency,
-	exchange_rate,
-	mode_of_payment=None,
-):
+	employee: str,
+	company: str,
+	employee_advance_name: str,
+	return_amount: str | float,
+	advance_account: str,
+	currency: str,
+	exchange_rate: str | float,
+	mode_of_payment: str | None = None,
+	bank_account: str | None = None,
+) -> dict:
+	advance = frappe.get_doc("Employee Advance", employee_advance_name)
+	advance.check_permission("read")
+	frappe.has_permission("Journal Entry", "create", throw=True)
+
+	# the return is built from the advance itself, not from caller-supplied values
+	employee, company, currency = advance.employee, advance.company, advance.currency
+	advance_account, mode_of_payment = advance.advance_account, advance.mode_of_payment
+	exchange_rate = advance.exchange_rate
+	if bank_account:
+		validate_return_bank_account(bank_account, advance)
+
 	bank_cash_account = get_default_bank_cash_account(
-		company, account_type="Cash", mode_of_payment=mode_of_payment
+		company,
+		account_type="Cash",
+		mode_of_payment=None if bank_account else mode_of_payment,
+		account=bank_account,
 	)
-	if not bank_cash_account:
-		frappe.throw(_("Please set a Default Cash Account in Company defaults"))
+
+	if not (bank_cash_account.get("account") or bank_cash_account.get("name")):
+		frappe.msgprint(
+			_(
+				"Couldn't automatically pick a Bank/Cash Account for this return. Please set one in the"
+				" Accounting Entries below, or set a Default Cash Account in the {0} to avoid this next"
+				" time."
+			).format(get_link_to_form("Company", company + "#accounts_tab", _("Company"))),
+			title=_("Bank/Cash Account Not Set"),
+			indicator="orange",
+		)
 
 	advance_account_currency = frappe.db.get_value("Account", advance_account, "account_currency")
 
@@ -392,6 +421,25 @@ def make_return_entry(
 	)
 
 	return je.as_dict()
+
+
+def validate_return_bank_account(account: str, advance: Document) -> None:
+	frappe.has_permission("Account", "select", account, throw=True)
+	details = frappe.db.get_value(
+		"Account", account, ["company", "account_currency", "account_type", "is_group"], as_dict=True
+	)
+	if (
+		not details
+		or details.company != advance.company
+		or details.account_currency != advance.currency
+		or details.account_type not in ("Bank", "Cash")
+		or details.is_group
+	):
+		frappe.throw(
+			_("Bank/Cash Account {0} must be a {1} Bank or Cash account of company {2}").format(
+				frappe.bold(account), frappe.bold(advance.currency), frappe.bold(advance.company)
+			)
+		)
 
 
 def get_voucher_type(mode_of_payment=None):

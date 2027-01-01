@@ -38,7 +38,7 @@ class PayrollEntry(Document):
 			return
 
 		# check if salary slips were manually submitted
-		entries = frappe.db.count("Salary Slip", {"payroll_entry": self.name, "docstatus": 1}, ["name"])
+		entries = frappe.db.count("Salary Slip", {"payroll_entry": self.name, "docstatus": 1})
 		if cint(entries) == len(self.employees):
 			self.set_onload("submitted_ss", True)
 
@@ -151,7 +151,33 @@ class PayrollEntry(Document):
 
 		# cancel Journal Entries
 		for je in journal_entries:
-			frappe.get_doc("Journal Entry", je).cancel()
+			journal_entry_payment_ledgers = frappe.get_all(
+				"Payment Ledger Entry",
+				{"voucher_type": "Journal Entry", "voucher_no": je, "docstatus": 1},
+				distinct=True,
+			)
+			# cancel linked payment ledger entry
+			for pl in journal_entry_payment_ledgers:
+				payment_ledger_entry = frappe.get_doc("Payment Ledger Entry", pl)
+				payment_ledger_entry.flags.ignore_permissions = True
+				payment_ledger_entry.cancel()
+
+			journal_entry = frappe.get_doc("Journal Entry", je)
+			journal_entry.flags.ignore_permissions = True
+			journal_entry.cancel()
+
+	def cancel_linked_payment_ledger_entries(self):
+		payment_ledgers = frappe.get_all(
+			"Payment Ledger Entry",
+			{"against_voucher_type": self.doctype, "against_voucher_no": self.name, "docstatus": 1},
+			distinct=True,
+		)
+
+		# cancel payment ledger entry
+		for pl in payment_ledgers:
+			payment_ledger_entry = frappe.get_doc("Payment Ledger Entry", pl)
+			payment_ledger_entry.flags.ignore_permissions = True
+			payment_ledger_entry.cancel()
 
 	def get_linked_salary_slips(self):
 		return frappe.get_all("Salary Slip", {"payroll_entry": self.name}, ["name", "docstatus"])
@@ -214,7 +240,7 @@ class PayrollEntry(Document):
 			if employee.employee in withheld_salaries:
 				employee.is_salary_withheld = 1
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def create_salary_slips(self):
 		"""
 		Creates salary slip for selected employees if already not created
@@ -278,7 +304,7 @@ class PayrollEntry(Document):
 
 		return ss_list
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def submit_salary_slips(self):
 		self.check_permission("write")
 		salary_slips = self.get_sal_slip_list(ss_status=0)
@@ -360,6 +386,7 @@ class PayrollEntry(Document):
 		salary_components = self.get_salary_components(component_type)
 		if salary_components:
 			component_dict = {}
+			advance_deductions = self.get_advance_deductions(component_type, salary_components)
 
 			for item in salary_components:
 				if not self.should_add_component_to_accrual_jv(component_type, item):
@@ -368,7 +395,7 @@ class PayrollEntry(Document):
 				employee_cost_centers = self.get_payroll_cost_centers_for_employee(
 					item.employee, item.salary_structure
 				)
-				employee_advance = self.get_advance_deduction(component_type, item)
+				employee_advance = advance_deductions.get(item.additional_salary)
 
 				for cost_center, percentage in employee_cost_centers.items():
 					amount_against_cost_center = flt(item.amount) * percentage / 100
@@ -401,33 +428,44 @@ class PayrollEntry(Document):
 
 		return add_component_to_accrual_jv
 
-	def get_advance_deduction(self, component_type: str, item: dict) -> str | None:
-		if component_type == "deductions" and item.additional_salary:
-			ref_doctype, ref_docname = frappe.db.get_value(
-				"Additional Salary",
-				item.additional_salary,
-				["ref_doctype", "ref_docname"],
-			)
+	def get_advance_deductions(self, component_type: str, salary_components: list[dict]) -> dict[str, dict]:
+		"""Employee Advances being recovered, keyed by the Additional Salary that recovers them"""
+		additional_salaries = list({d.additional_salary for d in salary_components if d.additional_salary})
+		if component_type != "deductions" or not additional_salaries:
+			return {}
 
-			if ref_doctype == "Employee Advance":
-				return ref_docname
-		return
+		AdditionalSalary = frappe.qb.DocType("Additional Salary")
+		EmployeeAdvance = frappe.qb.DocType("Employee Advance")
+		advances = (
+			frappe.qb.from_(AdditionalSalary)
+			.join(EmployeeAdvance)
+			.on(AdditionalSalary.ref_docname == EmployeeAdvance.name)
+			.select(
+				AdditionalSalary.name.as_("additional_salary"),
+				EmployeeAdvance.name.as_("employee_advance"),
+				EmployeeAdvance.advance_account,
+			)
+			.where(AdditionalSalary.name.isin(additional_salaries))
+			.where(AdditionalSalary.ref_doctype == "Employee Advance")
+		).run(as_dict=True)
+
+		return {d.additional_salary: d for d in advances}
 
 	def add_advance_deduction_entry(
 		self,
 		item: dict,
 		amount: float,
 		cost_center: str,
-		employee_advance: str,
+		employee_advance: dict,
 	) -> None:
 		self._advance_deduction_entries.append(
 			{
 				"employee": item.employee,
-				"account": self.get_salary_component_account(item.salary_component),
+				"account": employee_advance.advance_account,
 				"amount": amount,
 				"cost_center": cost_center,
 				"reference_type": "Employee Advance",
-				"reference_name": employee_advance,
+				"reference_name": employee_advance.employee_advance,
 			}
 		)
 
@@ -865,7 +903,7 @@ class PayrollEntry(Document):
 			.on(je.name == jea.parent)
 			.select(je.name)
 			.where(
-				(je.voucher_type == "Bank Entry")
+				((je.voucher_type == "Bank Entry") | (je.voucher_type == "Cash Entry"))
 				& (jea.reference_name == self.name)
 				& (jea.reference_type == "Payroll Entry")
 			)
@@ -878,9 +916,17 @@ class PayrollEntry(Document):
 			),
 		}
 
-	@frappe.whitelist()
-	def make_bank_entry(self, for_withheld_salaries=False):
+	@frappe.whitelist(methods=["POST"])
+	def make_bank_entry(self, for_withheld_salaries: bool = False):
 		self.check_permission("write")
+		if not self.payment_account:
+			frappe.throw(
+				_("Set the Payment Account in {0} before making the bank entry").format(
+					get_link_to_form(self.doctype, self.name)
+				),
+				title=_("Missing Payment Account"),
+			)
+
 		self.employee_based_payroll_payable_entries = {}
 		employee_wise_accounting_enabled = frappe.db.get_single_value(
 			"Payroll Settings", "process_payroll_accounting_entry_based_on_employee"
@@ -1098,7 +1144,9 @@ class PayrollEntry(Document):
 		return self.make_journal_entry(
 			accounts,
 			currencies,
-			voucher_type="Bank Entry",
+			voucher_type="Cash Entry"
+			if frappe.get_cached_value("Account", self.payment_account, "account_type") == "Cash"
+			else "Bank Entry",
 			user_remark=_("Payment of {0} from {1} to {2}").format(
 				_(user_remark), self.start_date, self.end_date
 			),

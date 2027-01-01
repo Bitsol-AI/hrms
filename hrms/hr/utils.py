@@ -67,6 +67,12 @@ def update_employee_work_history(employee, details, date=None, cancel=False):
 			},
 		)
 
+	# the new row keeps the employee's branch, department and designation that do not change
+	current_work = {
+		"branch": employee.branch,
+		"designation": employee.designation,
+		"department": employee.department,
+	}
 	internal_work_history = {}
 	for item in details:
 		field = frappe.get_meta("Employee").get_field(item.fieldname)
@@ -81,8 +87,7 @@ def update_employee_work_history(employee, details, date=None, cancel=False):
 			internal_work_history[item.fieldname] = item.new
 
 	if internal_work_history and not cancel:
-		internal_work_history["from_date"] = date
-		employee.append("internal_work_history", internal_work_history)
+		employee.append("internal_work_history", {**current_work, **internal_work_history, "from_date": date})
 
 	if cancel:
 		delete_employee_work_history(details, employee, date)
@@ -384,8 +389,8 @@ def allocate_earned_leaves():
 
 def update_previous_leave_allocation(allocation, annual_allocation, e_leave_type, date_of_joining):
 	allocation = frappe.get_doc("Leave Allocation", allocation.name)
-	annual_allocation = flt(annual_allocation, allocation.precision("total_leaves_allocated"))
-
+	precision = allocation.precision("total_leaves_allocated")
+	annual_allocation = flt(annual_allocation, precision)
 	earned_leaves = get_monthly_earned_leave(
 		date_of_joining,
 		annual_allocation,
@@ -393,32 +398,37 @@ def update_previous_leave_allocation(allocation, annual_allocation, e_leave_type
 		e_leave_type.rounding,
 	)
 
-	new_allocation = flt(allocation.total_leaves_allocated) + flt(earned_leaves)
 	new_allocation_without_cf = flt(
-		flt(allocation.get_existing_leave_count()) + flt(earned_leaves),
-		allocation.precision("total_leaves_allocated"),
+		flt(allocation.get_existing_leave_count()) + earned_leaves,
+		precision,
 	)
-
-	if new_allocation > e_leave_type.max_leaves_allowed and e_leave_type.max_leaves_allowed > 0:
-		new_allocation = e_leave_type.max_leaves_allowed
+	if e_leave_type.max_leaves_allowed:
+		leave_quota = e_leave_type.max_leaves_allowed - allocation.total_leaves_allocated
+		if leave_quota <= 0:
+			return
+		else:
+			if leave_quota < earned_leaves:
+				earned_leaves = leave_quota
 
 	if (
-		new_allocation != allocation.total_leaves_allocated
 		# annual allocation as per policy should not be exceeded except for yearly leaves
-		and (
-			new_allocation_without_cf <= annual_allocation or e_leave_type.earned_leave_frequency == "Yearly"
-		)
+		new_allocation_without_cf <= annual_allocation or e_leave_type.earned_leave_frequency == "Yearly"
 	):
 		today_date = frappe.flags.current_date or getdate()
-
-		allocation.db_set("total_leaves_allocated", new_allocation, update_modified=False)
+		allocation.db_set(
+			"total_leaves_allocated",
+			earned_leaves + allocation.total_leaves_allocated,
+			update_modified=False,
+		)
 		create_additional_leave_ledger_entry(allocation, earned_leaves, today_date)
 
 		if e_leave_type.allocate_on_day:
 			text = _(
 				"Allocated {0} leave(s) via scheduler on {1} based on the 'Allocate on Day' option set to {2}"
 			).format(
-				frappe.bold(earned_leaves), frappe.bold(formatdate(today_date)), e_leave_type.allocate_on_day
+				frappe.bold(earned_leaves),
+				frappe.bold(formatdate(today_date)),
+				e_leave_type.allocate_on_day,
 			)
 
 		allocation.add_comment(comment_type="Info", text=text)

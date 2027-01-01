@@ -1,10 +1,11 @@
 # Copyright (c) 2021, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-import requests 
+import json
 import uuid
 from datetime import datetime, timedelta
-import json
+
+import requests
 from google.apps import meet_v2
 from google.oauth2.service_account import Credentials
 
@@ -12,7 +13,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.query_builder.functions import Avg
-from frappe.utils import cint, cstr, get_datetime, get_link_to_form, getdate, nowtime, today, format_time
+from frappe.utils import cint, cstr, format_time, get_datetime, get_link_to_form, getdate, nowtime, today
 
 SCOPES = [
 	"https://www.googleapis.com/auth/meetings.space.created",
@@ -47,23 +48,20 @@ class Interview(Document):
 			# IMPORTANT: Set it in the object so create_ics_file can use it
 			self.calendar_event_uid = calendar_uid
 			self.sequence_number = 0
-		recipients = list(set(get_recipients(self.name)+ get_recruiter_emails())) 
+		recipients = list(set(get_recipients(self.name) + get_recruiter_emails()))
 		ics_file = self.create_ics_file(recipients, meeting_link)
 		# Create a copy of recipients list before modification
 		notification_recipients = recipients.copy()
 		if self.job_applicant in notification_recipients:
 			notification_recipients.remove(self.job_applicant)
 		# Create the attachment tuple as expected by Frappe
-		attachment = {
-			"fname": "event.ics",
-			"fcontent": ics_file
-		}
-		# Convert attachment into JSON format for logging
-		notification_attachment = frappe.as_json(attachment)  # Converts dict to JSON string
+		attachment = {"fname": "event.ics", "fcontent": ics_file}
 
 		try:
 			# Step 1: Dynamically select the email template
-			email_template_name = "Interview Scheduling Template" if self.location == "Remote" else "Interview on site"
+			email_template_name = (
+				"Interview Scheduling Template" if self.location == "Remote" else "Interview on site"
+			)
 
 			# Step 2: Prepare email arguments (used for both email & notification logs)
 			email_args = {
@@ -75,7 +73,7 @@ class Interview(Document):
 				"time": datetime.strptime(self.from_time, "%H:%M:%S").strftime("%I:%M %p"),
 				"meeting_link": meeting_link,
 				"interview_type": "Remote" if self.location == "Remote" else "On-Site",
-				"schedule_status" : "scheduled",
+				"schedule_status": "scheduled",
 			}
 
 			# Step 3: Fetch & render the email template
@@ -89,35 +87,35 @@ class Interview(Document):
 				from_users=["Administrator"],
 				args=email_args,
 				email_template_name=email_template_name,
-				attachments=[attachment]  # Ensure it's a list
+				attachments=[attachment],  # Ensure it's a list
 			)
 			# Step 5: Manually create the notification log with the same content
-			frappe.get_doc({
-				"doctype": "Notification Log",
-				"subject": f"Interview Scheduled - {email_args['interview_type']}",
-				"email_content": email_content,  # Use the same rendered email template
-				"document_type": "Interview",
-				"document_name": self.name,
-				"for_users": notification_recipients,  # Use the same recipients
-			}).insert(ignore_permissions=True)
+			frappe.get_doc(
+				{
+					"doctype": "Notification Log",
+					"subject": f"Interview Scheduled - {email_args['interview_type']}",
+					"email_content": email_content,  # Use the same rendered email template
+					"document_type": "Interview",
+					"document_name": self.name,
+					"for_users": notification_recipients,  # Use the same recipients
+				}
+			).insert(ignore_permissions=True)
 			log_email_in_comments(
-			doc=self,
-			subject=f"Interview Scheduled – {email_args['interview_type']}",
-			html_content=email_content,       # <-- pass that HTML here
-			recipients=recipients
+				doc=self,
+				subject=f"Interview Scheduled – {email_args['interview_type']}",
+				html_content=email_content,  # <-- pass that HTML here
+				recipients=recipients,
 			)
 
-						
 		except Exception as e:
-			frappe.log_error(message=f"Error sending email: {e}",title="Interview Email Send Error")
+			frappe.log_error(message=f"Error sending email: {e}", title="Interview Email Send Error")
 
 	def validate_duplicate_interview(self):
-
 		duplicate_interview = frappe.db.exists(
 			"Interview",
 			{
-				"job_applicant": self.job_applicant, 
-				"interview_round": self.interview_round,  
+				"job_applicant": self.job_applicant,
+				"interview_round": self.interview_round,
 				"job_opening": self.job_opening,
 				"docstatus": ["in", [0, 1]],
 				"name": ["!=", self.name],
@@ -132,7 +130,7 @@ class Interview(Document):
 					frappe.bold(get_link_to_form("Interview", duplicate_interview)),
 					frappe.bold(self.job_applicant),
 					frappe.bold(self.job_opening),
-					frappe.bold(self.name)
+					frappe.bold(self.name),
 				)
 			)
 
@@ -172,7 +170,7 @@ class Interview(Document):
 		status_map = {"Cleared": "Active", "Rejected": "Rejected"}
 		return status_map.get(self.status, None)
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def reschedule_interview(self, scheduled_on, from_time, to_time):
 		if scheduled_on == self.scheduled_on and from_time == self.from_time and to_time == self.to_time:
 			frappe.msgprint(
@@ -183,23 +181,20 @@ class Interview(Document):
 		# Update interview timings in DB
 		self.db_set({"scheduled_on": scheduled_on, "from_time": from_time, "to_time": to_time})
 		self.notify_update()
-		
+
 		self.reload()
 
 		schedule_status = "rescheduled"
-		recipients = list(set(get_recipients(self.name) + get_recruiter_emails())) 
+		recipients = list(set(get_recipients(self.name) + get_recruiter_emails()))
 
 		template_name = "Interview Scheduling Template" if self.location == "Remote" else "Interview on site"
 		interview_template = frappe.get_doc("Email Template", template_name)
-		
+
 		time = self.parse_time(from_time).strftime("%I:%M %p")
 		ics_file = self.create_ics_file(recipients, self.meeting_link)
 
-		attachment = {
-			"fname": "event.ics",
-			"fcontent": ics_file
-		}
-		
+		attachment = {"fname": "event.ics", "fcontent": ics_file}
+
 		email_args = {
 			"name": self.applicant_name,
 			"title": self.job_title,
@@ -211,7 +206,7 @@ class Interview(Document):
 			"interview_type": "Remote" if self.location == "Remote" else "On-Site",
 			"schedule_status": schedule_status,
 		}
-		
+
 		try:
 			message = frappe.render_template(interview_template.response, email_args)
 
@@ -219,7 +214,10 @@ class Interview(Document):
 				recipients=recipients,
 				sender=frappe.get_single("HR Settings").sender_email,
 				subject=_("Rescheduled: {0} Interview for the position of {1} at {2}, at {3}").format(
-					self.location, self.job_title, self.scheduled_on, time  # Use reloaded value
+					self.location,
+					self.job_title,
+					self.scheduled_on,
+					time,  # Use reloaded value
 				),
 				message=message,
 				reference_doctype=self.doctype,
@@ -230,17 +228,18 @@ class Interview(Document):
 				doc=self,
 				subject=f"Interview Rescheduled – {email_args['interview_type']}",
 				html_content=message,
-				recipients=recipients
+				recipients=recipients,
 			)
 		except Exception:
 			frappe.msgprint(
-				_("Failed to send the Interview Reschedule notification. Please configure your email account.")
+				_(
+					"Failed to send the Interview Reschedule notification. Please configure your email account."
+				)
 			)
 
 		frappe.msgprint(_("Interview Rescheduled successfully"), indicator="green")
 
-
-	def parse_time(self,time_str):
+	def parse_time(self, time_str):
 		try:
 			# Values reloaded from the database are timedelta objects
 			if isinstance(time_str, timedelta):
@@ -250,7 +249,7 @@ class Interview(Document):
 		except ValueError:
 			# Fall back to format without microseconds
 			return datetime.strptime(time_str, "%H:%M:%S").time()
-		
+
 	def create_ics_file(self, recipients, meeting_link):
 		event_date = getdate(self.scheduled_on)
 		start_time_obj = self.parse_time(self.from_time)
@@ -265,7 +264,9 @@ class Interview(Document):
 		timezone = "Asia/Karachi"
 
 		# Use existing UID if available, otherwise generate a new one
-		calendar_uid = self.calendar_event_uid or frappe.db.get_value("Interview", self.name, "calendar_event_uid")
+		calendar_uid = self.calendar_event_uid or frappe.db.get_value(
+			"Interview", self.name, "calendar_event_uid"
+		)
 		if not calendar_uid:
 			calendar_uid = str(uuid.uuid4())
 			self.db_set("calendar_event_uid", calendar_uid)
@@ -326,21 +327,25 @@ TRANSP:OPAQUE
 def get_interviewers(interview_round: str) -> list[str]:
 	return frappe.get_all("Interviewer", filters={"parent": interview_round}, fields=["user as interviewer"])
 
+
 def log_email_in_comments(doc, subject, html_content, recipients):
-	frappe.get_doc({
-		"doctype":               "Communication",
-		"communication_type":    "Communication",
-		"communication_medium":  "Email",
-		"sent_or_received":      "Sent",
-		"subject":               subject,
-		"content":               html_content,       # full HTML body
-		"reference_doctype":     doc.doctype,
-		"reference_name":        doc.name,
-		"recipients":            ", ".join(recipients),
-		"sender":                frappe.session.user,
-		"private":               1,
-	}).insert(ignore_permissions=True)
+	frappe.get_doc(
+		{
+			"doctype": "Communication",
+			"communication_type": "Communication",
+			"communication_medium": "Email",
+			"sent_or_received": "Sent",
+			"subject": subject,
+			"content": html_content,  # full HTML body
+			"reference_doctype": doc.doctype,
+			"reference_name": doc.name,
+			"recipients": ", ".join(recipients),
+			"sender": frappe.session.user,
+			"private": 1,
+		}
+	).insert(ignore_permissions=True)
 	frappe.db.commit()
+
 
 def get_recipients(name, for_feedback=0):
 	interview = frappe.get_doc("Interview", name)
@@ -349,12 +354,9 @@ def get_recipients(name, for_feedback=0):
 
 	# Get interviewers from the Interview Round linked field (even if not explicitly added)
 	round_list = frappe.get_all(
-		"Interviewer", 
-		filters={"parent": interview.interview_round}, 
-		fields=["user as interviewer"]
+		"Interviewer", filters={"parent": interview.interview_round}, fields=["user as interviewer"]
 	)
 	round_list = [d.get("interviewer") for d in round_list if d.get("interviewer")]
-
 
 	# Combine both lists and remove duplicates
 	recipients = list(set(details + round_list))
@@ -412,7 +414,7 @@ def get_skill_wise_average_rating(interview: str) -> list[dict]:
 	).run(as_dict=True)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def update_job_applicant_status(args):
 	import json
 
@@ -440,13 +442,10 @@ def update_job_applicant_status(args):
 			indicator="red",
 		)
 
+
 def get_recruiter_emails():
 	# First, find all users who have the "Recruiter" role assigned
-	users_with_recruiter_role = frappe.get_all(
-		"Has Role",
-		filters={"role": "Recruiter"},
-		fields=["parent"]
-	)
+	users_with_recruiter_role = frappe.get_all("Has Role", filters={"role": "Recruiter"}, fields=["parent"])
 
 	# Extract user IDs
 	user_ids = [u["parent"] for u in users_with_recruiter_role]
@@ -455,18 +454,13 @@ def get_recruiter_emails():
 		return []
 
 	# Now get their emails
-	users = frappe.get_all(
-		"User",
-		filters={"name": ["in", user_ids]},
-		fields=["email"]
-	)
+	users = frappe.get_all("User", filters={"name": ["in", user_ids]}, fields=["email"])
 
 	# Return email addresses
 	return [user["email"] for user in users if user.get("email")]
 
 
 def send_interview_reminder():
-	
 	reminder_settings = frappe.db.get_value(
 		"HR Settings",
 		"HR Settings",
@@ -500,12 +494,14 @@ def send_interview_reminder():
 		formatted_date = doc.scheduled_on.strftime("%B %d, %Y")  # Example: April 22, 2025
 		# Convert from_time to string, then parse and format
 		from_time_str = str(doc.from_time)  # Convert to string
-		formatted_time = datetime.strptime(from_time_str, "%H:%M:%S").strftime("%I:%M %p")  # Example: 03:27 PM  # Example: 03:27 PM
+		formatted_time = datetime.strptime(from_time_str, "%H:%M:%S").strftime(
+			"%I:%M %p"
+		)  # Example: 03:27 PM  # Example: 03:27 PM
 		context = doc.as_dict()
 		context["formatted_date"] = formatted_date
 		context["formatted_time"] = formatted_time
 		message = frappe.render_template(interview_template.response, context)
-		recipients = list(set(get_recipients(doc.name, for_feedback=1)+ get_recruiter_emails())) 
+		recipients = list(set(get_recipients(doc.name, for_feedback=1) + get_recruiter_emails()))
 		frappe.sendmail(
 			sender=reminder_settings.hiring_sender_email,
 			recipients=recipients,
@@ -514,10 +510,12 @@ def send_interview_reminder():
 			reference_doctype=doc.doctype,
 			reference_name=doc.name,
 		)
-		send_slack_message(recipients,doc.location, doc.applicant_name, doc.job_title, formatted_date, formatted_time)
+		send_slack_message(
+			recipients, doc.location, doc.applicant_name, doc.job_title, formatted_date, formatted_time
+		)
 		send_candidate_reminders(doc, formatted_date, formatted_time)
 		doc.db_set("reminded", 1)
-		
+
 
 def send_slack_message(emails, location, applicant_name, job_title, scheduled_on, from_time):
 	system_settings = frappe.get_single("System Settings")
@@ -528,14 +526,8 @@ def send_slack_message(emails, location, applicant_name, job_title, scheduled_on
 		slack_user_id = frappe.db.get_value("Employee", {"user_id": email}, "custom_slack_user_id")
 		if slack_user_id:
 			message = f"Hey <@{slack_user_id}>, Just a quick reminder — you have {location} Interview scheduled with { applicant_name } for the position {job_title} on {scheduled_on} {from_time}.\nLet me know if you need anything before the call. Good luck!"
-			payload = {
-				"channel": slack_user_id,
-				"text": message
-			}
-			headers = {
-				"Authorization": f"Bearer {SLACK_TOKEN}",
-				"Content-Type": "application/json"
-			}
+			payload = {"channel": slack_user_id, "text": message}
+			headers = {"Authorization": f"Bearer {SLACK_TOKEN}", "Content-Type": "application/json"}
 			response = requests.post(SLACK_POST_MESSAGE_URL, headers=headers, data=json.dumps(payload))
 			if not response.ok:
 				frappe.log_error(f"Slack API error for {email}: {response.text}")
@@ -544,7 +536,8 @@ def send_slack_message(emails, location, applicant_name, job_title, scheduled_on
 		else:
 			# skip for candidate
 			print(f"No Employee linked to User {email}")
-			
+
+
 def send_daily_feedback_reminder():
 	reminder_settings = frappe.db.get_value(
 		"HR Settings",
@@ -601,7 +594,7 @@ def get_expected_skill_set(interview_round):
 	)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def create_interview_feedback(data, interview_name, interviewer, job_applicant):
 	import json
 
@@ -653,6 +646,7 @@ def get_interviewer_list(doctype, txt, searchfield, start, page_len, filters):
 		fields=["parent"],
 		as_list=1,
 	)
+
 
 @frappe.whitelist()
 def get_events(start, end, filters=None):
@@ -728,9 +722,10 @@ def get_meeting_link():
 		server_key = frappe.db.get_single_value("FCM Notification Settings", "google_service_account")
 		if isinstance(server_key, str):
 			import json
+
 			server_key = json.loads(server_key)
 		creds = Credentials.from_service_account_info(server_key, scopes=SCOPES)
-		impersonated_creds = creds.with_subject('hr@bitsol.tech')
+		impersonated_creds = creds.with_subject("hr@bitsol.tech")
 	except Exception as e:
 		frappe.msgprint(f"Error during authorization: {e}")
 		return None
@@ -746,7 +741,7 @@ def get_meeting_link():
 
 
 def send_candidate_reminders(interview, formatted_date, formatted_time):
-	reminder_template = frappe.get_doc("Email Template", "Interview Reminder - Candidate" )
+	reminder_template = frappe.get_doc("Email Template", "Interview Reminder - Candidate")
 	# Prepare context for the template
 	args = {
 		"job_title": interview.job_title,
@@ -755,7 +750,7 @@ def send_candidate_reminders(interview, formatted_date, formatted_time):
 		"interview_round": interview.interview_round,
 		"scheduled_on": formatted_date,
 		"from_time": formatted_time,
-		"meeting_link": interview.meeting_link
+		"meeting_link": interview.meeting_link,
 	}
 	message = frappe.render_template(reminder_template.response, args)
 	subject = frappe.render_template(reminder_template.subject, args)
