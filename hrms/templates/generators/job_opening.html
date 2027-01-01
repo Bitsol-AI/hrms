@@ -29,13 +29,13 @@
 		style="z-index: 1; max-width: 700px; padding: 1rem;"
 	>
 		<p class="text-white small">
-			{{ company }} &middot; {{ employment_type }}
+			{{ company | e }} &middot; {{ employment_type | e }}
 		</p>
 		<h1 class="font-weight-bold text-white mb-2" style="font-size: 2rem;margin-top:0">
-			{{ job_title }}
+			{{ job_title | e }}
 		</h1>
 		<p class="text-white mb-3 small">
-			{{ location }} &middot; Posted {{ posted_on }}
+			{{ location | e }} &middot; Posted {{ posted_on }}
 		</p>
 		<div class="d-flex justify-content-center mt-4 mb-4">
 			<!-- Facebook -->
@@ -48,7 +48,7 @@
 		 
 		
 			<!-- LinkedIn -->
-			<a href="https://www.linkedin.com/shareArticle?mini=true&url={{ frappe.utils.get_url() }}"
+			<a href="https://www.linkedin.com/shareArticle?mini=true&url={{ frappe.utils.get_url() | urlencode }}"
 				target="_blank"
 				class="d-flex align-items-center justify-content-center rounded-circle border mx-1"
 				style="width: 40px; height: 40px; background-color: rgba(255, 255, 255, 0.2); color: white; border-color: rgba(255, 255, 255, 0.5);text-decoration: none;">
@@ -56,7 +56,7 @@
 			</a>
 		
 			<!-- WhatsApp -->
-			<a href="https://wa.me/?text={{ frappe.utils.get_url() }}"
+			<a href="https://wa.me/?text={{ frappe.utils.get_url() | urlencode }}"
 				target="_blank"
 				class="d-flex align-items-center justify-content-center rounded-circle border mx-1"
 				style="width: 40px; height: 40px; background-color: rgba(255, 255, 255, 0.2); color: white; border-color: rgba(255, 255, 255, 0.5);text-decoration: none;">
@@ -64,7 +64,7 @@
 			</a>
 		
 			<!-- Telegram -->
-			<a href="https://t.me/share/url?url={{ frappe.utils.get_url() }}"
+			<a href="https://t.me/share/url?url={{ frappe.utils.get_url() | urlencode }}"
 				target="_blank"
 				class="d-flex align-items-center justify-content-center rounded-circle border mx-1"
 				style="width: 40px; height: 40px; background-color: rgba(255, 255, 255, 0.2); color: white; border-color: rgba(255, 255, 255, 0.5);text-decoration: none;">
@@ -82,7 +82,7 @@
 		{%- if status == "Open" -%}
 		<a
 			class="btn btn-primary btn-md btn-lg-sm mt-2"
-			href="/{{ job_application_route if job_application_route else 'job_application' }}/new?job_title={{ name }}&title={{ job_title }}"
+			href="/{{ job_application_route if job_application_route else 'job_application' }}/new?job_title={{ name | urlencode }}&title={{ job_title | urlencode }}"
 		>
 			{{ _("I'm Interested") }}
 		</a>
@@ -121,7 +121,7 @@
 						</div>
 						<div class="ml-5">
 							<div class="text-secondary text-uppercase" style="font-size: 11px">{{ _("Department") }}</div>
-							<div class="font-weight-bold">{{ department }}</div>
+							<div class="font-weight-bold">{{ department | e }}</div>
 						</div>
 					</div>
 				</div>
@@ -153,7 +153,7 @@
 									{{ frappe.format_value(frappe.utils.flt(upper_range) , currency=currency) }}
 								{% endif %}
 								/
-								{{ salary_per.lower() }}
+								{{ salary_per.lower() | e }}
 							</div>
 						</div>
 					</div>
@@ -218,7 +218,7 @@
 			{%- if status == "Open" -%}
 				<a
 					class="btn btn-primary btn-lg w-100"
-					href="/{{ job_application_route if job_application_route else 'job_application' }}/new?job_title={{ name }}&title={{ job_title }}"
+					href="/{{ job_application_route if job_application_route else 'job_application' }}/new?job_title={{ name | urlencode }}&title={{ job_title | urlencode }}"
 				>
 					{{ _("Apply Now") }}
 				</a>

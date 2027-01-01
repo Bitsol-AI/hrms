@@ -24,7 +24,7 @@ class PWANotification(Document):
 					self.reference_document_type,
 					self.message,
 					link=self.get_notification_link(),
-					icon=f"{frappe.utils.get_url()}/assets/hrms/manifest/favicon-196.png",
+					icon=f"{frappe.utils.get_url(allow_header_override=False)}/assets/hrms/manifest/favicon-196.png",
 				)
 		except ImportError:
 			# push notifications are not supported in the current framework version
@@ -33,7 +33,7 @@ class PWANotification(Document):
 			self.log_error(f"Error sending push notification: {self.name}")
 
 	def get_notification_link(self):
-		base_url = f"{frappe.utils.get_url()}/hrms"
+		base_url = f"{frappe.utils.get_url(allow_header_override=False)}/hrms"
 
 		if self.reference_document_type == "Leave Application":
 			return f"{base_url}/leave-applications/{self.reference_document_name}"
@@ -41,3 +41,15 @@ class PWANotification(Document):
 			return f"{base_url}/expense-claims/{self.reference_document_name}"
 
 		return base_url
+
+
+def get_permission_query_conditions(user: str | None = None) -> str:
+	user = user or frappe.session.user
+	if "System Manager" in frappe.get_roles(user):
+		return ""
+	return f"`tabPWA Notification`.`to_user` = {frappe.db.escape(user)}"
+
+
+def has_permission(doc, ptype: str | None = None, user: str | None = None) -> bool:
+	user = user or frappe.session.user
+	return "System Manager" in frappe.get_roles(user) or doc.to_user == user

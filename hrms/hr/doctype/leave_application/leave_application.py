@@ -581,6 +581,7 @@ class LeaveApplication(Document, PWANotificationsMixin):
 					"employee": self.employee,
 					"leave_type": self.leave_type,
 					"to_date": prev_date,
+					"name": ["!=", self.name],
 					"docstatus": ["!=", 2],
 					"status": ["in", ["Open", "Approved"]],
 				},
@@ -601,6 +602,7 @@ class LeaveApplication(Document, PWANotificationsMixin):
 					"employee": self.employee,
 					"leave_type": self.leave_type,
 					"from_date": next_date,
+					"name": ["!=", self.name],
 					"docstatus": ["!=", 2],
 					"status": ["in", ["Open", "Approved"]],
 				},
@@ -1406,10 +1408,6 @@ def get_events(start: str, end: str, filters: str | None = None) -> list[dict]:
 	import json
 
 	filters = json.loads(filters)
-	for idx, filter in enumerate(filters):
-		# taking relevant fields from the list [doctype, fieldname, condition, value, hidden]
-		filters[idx] = filter[1:-1]
-
 	events = []
 
 	employee = frappe.db.get_value(
@@ -1439,10 +1437,13 @@ def add_department_leaves(events, start, end, employee, company):
 			"Employee", filters={"department": department, "company": company}, pluck="name"
 		)
 		filters = [["employee", "in", department_employees]]
-		add_leaves(events, start, end, filters=filters)
+		show_leaves_of_all_members = frappe.db.get_single_value(
+			"HR Settings", "show_leaves_of_all_department_members_in_calendar"
+		)
+		add_leaves(events, start, end, filters=filters, ignore_permissions=cint(show_leaves_of_all_members))
 
 
-def add_leaves(events, start, end, filters=None):
+def add_leaves(events, start, end, filters=None, ignore_permissions=False):
 	if not filters:
 		filters = []
 	filters.extend(
@@ -1464,13 +1465,9 @@ def add_leaves(events, start, end, filters=None):
 		"leave_type",
 	]
 
-	show_leaves_of_all_members = frappe.db.get_single_value(
-		"HR Settings", "show_leaves_of_all_department_members_in_calendar"
+	leave_applications = frappe.get_list(
+		"Leave Application", filters=filters, fields=fields, ignore_permissions=ignore_permissions
 	)
-	if cint(show_leaves_of_all_members):
-		leave_applications = frappe.get_all("Leave Application", filters=filters, fields=fields)
-	else:
-		leave_applications = frappe.get_list("Leave Application", filters=filters, fields=fields)
 	for d in leave_applications:
 		d["title"] = f"{d['employee_name']} ({d['leave_type']})"
 		d["allDay"] = 1
