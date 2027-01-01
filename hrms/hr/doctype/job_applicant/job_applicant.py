@@ -4,12 +4,13 @@
 # For license information, please see license.txt
 
 
+import requests
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.naming import append_number_if_name_exists
 from frappe.utils import flt, validate_email_address
-import requests 
 
 from hrms.hr.doctype.interview.interview import get_interviewers
 
@@ -42,9 +43,15 @@ class JobApplicant(Document):
 		"""
 		old_doc = self.get_doc_before_save()
 		if old_doc:
-			previous_cv_reviews = frappe.db.get_value(self.doctype, self.name, 'cv_reviews', as_dict=True) or {}
+			previous_cv_reviews = (
+				frappe.db.get_value(self.doctype, self.name, "cv_reviews", as_dict=True) or {}
+			)
 			previous_status = old_doc.applicant_status
-			previous_telephonic_reviewers = {lead.email for lead in old_doc.telephonic_interviewers} if old_doc.telephonic_interviewers else set()
+			previous_telephonic_reviewers = (
+				{lead.email for lead in old_doc.telephonic_interviewers}
+				if old_doc.telephonic_interviewers
+				else set()
+			)
 
 			# If CV Reviews is updated, update the applicant status
 			if self.cv_reviews and self.cv_reviews != previous_cv_reviews.get("cv_reviews"):
@@ -53,16 +60,25 @@ class JobApplicant(Document):
 				elif self.cv_reviews == "Approved":
 					self.applicant_status = "CV Accepted"
 
-			job_opening_doc = frappe.get_doc("Job Opening", self.job_title)
+			# applicants created from a referral have no job opening
+			job_opening_doc = (
+				frappe.get_doc("Job Opening", self.job_title)
+				if self.job_title
+				else frappe._dict(cv_reviewers=[])
+			)
 			cv_reviewers = [lead.email for lead in job_opening_doc.cv_reviewers]
 			telephonic_reviewers = [lead.email for lead in self.telephonic_interviewers]
 
 			# Convert both lists to sets before performing set difference
-			previous_telephonic_reviewers_set = set(previous_telephonic_reviewers) if previous_telephonic_reviewers else set()
+			previous_telephonic_reviewers_set = (
+				set(previous_telephonic_reviewers) if previous_telephonic_reviewers else set()
+			)
 			current_telephonic_reviewers_set = set(telephonic_reviewers) if telephonic_reviewers else set()
 
 			# Identify new interviewers who were not in the previous list
-			new_telephonic_reviewers = list(current_telephonic_reviewers_set - previous_telephonic_reviewers_set)
+			new_telephonic_reviewers = list(
+				current_telephonic_reviewers_set - previous_telephonic_reviewers_set
+			)
 
 			if previous_status != self.applicant_status and self.applicant_status == "Lead Screening":
 				send_slack_message(cv_reviewers, self.applicant_name, self.title, self.name, "Lead Screening")
@@ -82,10 +98,22 @@ class JobApplicant(Document):
 					},
 					email_template_name="Telephonic Screening Email",
 				)
-				send_slack_message(telephonic_reviewers, self.applicant_name, self.title, self.name, "Telephonic Screening",self.screening_from, self.screening_to)
+				send_slack_message(
+					telephonic_reviewers,
+					self.applicant_name,
+					self.title,
+					self.name,
+					"Telephonic Screening",
+					self.screening_from,
+					self.screening_to,
+				)
 
 			# Notify only newly added Telephonic Interviewers
-			if new_telephonic_reviewers and previous_status == "Telephonic Screening" and self.applicant_status == "Telephonic Screening":
+			if (
+				new_telephonic_reviewers
+				and previous_status == "Telephonic Screening"
+				and self.applicant_status == "Telephonic Screening"
+			):
 				frappe.sendmail(
 					recipients=new_telephonic_reviewers,
 					create_notification_log=True,
@@ -99,21 +127,29 @@ class JobApplicant(Document):
 						"to": self.screening_to,
 					},
 					email_template_name="Telephonic Screening Email",
-					)
-				send_slack_message(new_telephonic_reviewers, self.applicant_name, self.title, self.name, "Telephonic Screening",self.screening_from, self.screening_to)
+				)
+				send_slack_message(
+					new_telephonic_reviewers,
+					self.applicant_name,
+					self.title,
+					self.name,
+					"Telephonic Screening",
+					self.screening_from,
+					self.screening_to,
+				)
 
 			# Notify HR Manager when status changes to "Joined"
 			if previous_status != self.applicant_status and self.applicant_status == "Joined":
 				try:
 					# Fetch HR Manager's email
 					hr_manager_emails = frappe.get_all(
-					"User",
-					filters={"enabled": 1},
-					fields=["email"],
-					or_filters={"role_profile_name": "HR Manager"}
+						"User",
+						filters={"enabled": 1},
+						fields=["email"],
+						or_filters={"role_profile_name": "HR Manager"},
 					)
 					hr_manager_emails = [user["email"] for user in hr_manager_emails if user["email"]]
-			
+
 					if hr_manager_emails:
 						# Send email notification
 						# Prepare context for the email template
@@ -121,7 +157,7 @@ class JobApplicant(Document):
 							"name": self.name,
 							"applicant_name": self.applicant_name,
 							"title": self.title,
-							"url":frappe.utils.get_url_to_form('Job Applicant', self.name),
+							"url": frappe.utils.get_url_to_form("Job Applicant", self.name),
 							"email": self.email_id,
 						}
 
@@ -132,8 +168,10 @@ class JobApplicant(Document):
 							args=context,
 						)
 				except Exception as e:
-					frappe.log_error(f"Error sending email to HR Manager: {e}", "Applicant Joined Notification Error")
-					
+					frappe.log_error(
+						f"Error sending email to HR Manager: {e}", "Applicant Joined Notification Error"
+					)
+
 			if previous_status != self.applicant_status and self.applicant_status == "Rejected":
 				try:
 					frappe.sendmail(
@@ -155,20 +193,22 @@ class JobApplicant(Document):
 						"name": self.applicant_name,
 						"title": job_opening_doc.get("job_title"),
 					}
-					
+
 					# Fetch & render the email template
 					email_template = frappe.get_doc("Email Template", "Rejection Email")
 					email_content = frappe.render_template(email_template.response, email_args)
-					
+
 					# Create notification log entry with email content
-					frappe.get_doc({
-						"doctype": "Notification Log",
-						"subject": f"Rejection Email - {self.applicant_name}",
-						"email_content": email_content,
-						"document_type": self.doctype,
-						"document_name": self.name,
-						"for_users": [self.email_id],
-					}).insert(ignore_permissions=True)
+					frappe.get_doc(
+						{
+							"doctype": "Notification Log",
+							"subject": f"Rejection Email - {self.applicant_name}",
+							"email_content": email_content,
+							"document_type": self.doctype,
+							"document_name": self.name,
+							"for_users": [self.email_id],
+						}
+					).insert(ignore_permissions=True)
 				except Exception as e:
 					frappe.log_error(f"Error creating notification log: {e}")
 
@@ -255,41 +295,52 @@ def get_applicant_to_hire_percentage():
 	total_applicants = frappe.db.count("Job Applicant")
 	total_hired = frappe.db.count("Job Applicant", filters={"status": "Accepted"})
 
+	# accepting an offer makes the applicant Active, but so does clearing an interview
+	accepted_offers = frappe.get_all(
+		"Job Offer", filters={"status": "Accepted", "docstatus": 1}, pluck="job_applicant"
+	)
+	if accepted_offers:
+		total_hired += frappe.db.count(
+			"Job Applicant", filters={"status": "Active", "name": ["in", accepted_offers]}
+		)
+
 	return {
 		"value": flt(total_hired) / flt(total_applicants) * 100 if total_applicants else 0,
 		"fieldtype": "Percent",
 	}
 
+
 @frappe.whitelist()
-def get_slack_user_id(email):
+def get_slack_user_id(email: str | None):
 	system_settings = frappe.get_single("System Settings")
 	SLACK_API_URL = "https://slack.com/api/users.lookupByEmail"
 	SLACK_TOKEN = system_settings.slack_token
 
 	"""Fetch Slack User ID using the email address."""
-	headers = {
-		"Authorization": f"Bearer {SLACK_TOKEN}",
-		"Content-Type": "application/json"
-	}
+	headers = {"Authorization": f"Bearer {SLACK_TOKEN}", "Content-Type": "application/json"}
 	response = requests.get(SLACK_API_URL, headers=headers, params={"email": email})
 	data = response.json()
-	
+
 	if data.get("ok"):
 		return data["user"]["id"]
 	else:
 		print(f"Error fetching Slack user ID for {email}: {data.get('error')}")
 		return None
 
-def send_slack_message(emails, applicant_name, job_title, docname, status, screening_from= None, screening_to= None):
+
+def send_slack_message(
+	emails, applicant_name, job_title, docname, status, screening_from=None, screening_to=None
+):
 	"""
 	Loop over the list of emails, fetch each user's Slack ID,
 	and send them an individual message.
 	"""
 	import json
+
 	system_settings = frappe.get_single("System Settings")
 	SLACK_POST_MESSAGE_URL = "https://slack.com/api/chat.postMessage"
 	SLACK_TOKEN = system_settings.slack_token
-	
+
 	for email in emails:
 		user_id = get_slack_user_id(email)
 		doctype = "Job Applicant"
@@ -300,27 +351,18 @@ def send_slack_message(emails, applicant_name, job_title, docname, status, scree
 				message = f"Hello <@{user_id}>, please review the CV of {applicant_name} for the position {job_title}.\nCandidate details can be accessed via\n {document_link}."
 			if status == "Telephonic Screening":
 				message = f"Hello <@{user_id}>, please review the profile of {applicant_name} and conduct a telephonic screening interview for the position {job_title}.\nCandidate details can be accessed via\n {document_link}. \nPlease review within the timeframe of {screening_from} to {screening_to}."
-			payload = {
-				"channel": user_id,
-				"text": message
-			}
-			headers = {
-				"Authorization": f"Bearer {SLACK_TOKEN}",
-				"Content-Type": "application/json"
-			}
-			response = requests.post(SLACK_POST_MESSAGE_URL, headers=headers, data=json.dumps(payload))
-			result = response.json()
+			payload = {"channel": user_id, "text": message}
+			headers = {"Authorization": f"Bearer {SLACK_TOKEN}", "Content-Type": "application/json"}
+			requests.post(SLACK_POST_MESSAGE_URL, headers=headers, data=json.dumps(payload))
 		else:
 			print(f"Could not find Slack user for {email}")
+
 
 @frappe.whitelist()
 def fetch_and_save_all_slack_ids():
 	"""Loop through all Employees missing custom_slack_user_id and save it."""
 	employees = frappe.get_all(
-		"Employee",
-		filters={"custom_slack_user_id": ""},
-		fields=["name", "user_id"],
-		ignore_permissions=True
+		"Employee", filters={"custom_slack_user_id": ""}, fields=["name", "user_id"], ignore_permissions=True
 	)
 	updated = 0
 	for emp in employees:
@@ -330,10 +372,14 @@ def fetch_and_save_all_slack_ids():
 		sid = get_slack_user_id(email)  # your existing whitelisted helper
 		if sid:
 			frappe.db.set_value(
-				"Employee", emp.name, "custom_slack_user_id", sid,
+				"Employee",
+				emp.name,
+				"custom_slack_user_id",
+				sid,
 			)
 			updated += 1
 	frappe.db.commit()
+
 
 @frappe.whitelist()
 def get_feedback_by_round(applicant: str):
@@ -344,11 +390,11 @@ def get_feedback_by_round(applicant: str):
 
 	# Step 2: Fetch feedback for each interview
 	feedback_by_round = []
-	
+
 	for interview in interviews:
 		interview_feedback = frappe.qb.DocType("Interview Feedback")
 		employee = frappe.qb.DocType("Employee")
-		
+
 		feedback_data = (
 			frappe.qb.from_(interview_feedback)
 			.select(
@@ -363,18 +409,17 @@ def get_feedback_by_round(applicant: str):
 			)
 			.left_join(employee)
 			.on(interview_feedback.interviewer == employee.user_id)
-			.where(
-				(interview_feedback.interview == interview["name"]) &
-				(interview_feedback.docstatus == 1)
-			)
+			.where((interview_feedback.interview == interview["name"]) & (interview_feedback.docstatus == 1))
 			.orderby(interview_feedback.modified)
 		).run(as_dict=True)
-		
+
 		# Add the feedback data with interview round to the list
 		if feedback_data:
-			feedback_by_round.append({
-				"interview_round": interview["interview_round"],  # Include round info
-				"feedback": feedback_data
-			})
-	
+			feedback_by_round.append(
+				{
+					"interview_round": interview["interview_round"],  # Include round info
+					"feedback": feedback_data,
+				}
+			)
+
 	return feedback_by_round

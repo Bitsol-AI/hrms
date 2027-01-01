@@ -58,19 +58,21 @@ class InterviewFeedback(Document):
 		total_rating = 0
 		valid_ratings_count = 0
 		for d in self.skill_assessment:
-			if d.rating and d.rating.isdigit():  # Ensure it's a digit before converting
+			if d.rating not in (None, ""):
 				total_rating += flt(d.rating)
 				valid_ratings_count += 1
 
-		self.average_rating = flt(
-			total_rating / valid_ratings_count if valid_ratings_count else 0
-		)
+		self.average_rating = flt(total_rating / valid_ratings_count if valid_ratings_count else 0)
 
 	def update_interview_average_rating(self):
 		interview_feedback = frappe.qb.DocType("Interview Feedback")
 		query = (
 			frappe.qb.from_(interview_feedback)
-			.where((interview_feedback.interview == self.interview) & (interview_feedback.docstatus == 1) & (interview_feedback.average_rating.isnotnull()))
+			.where(
+				(interview_feedback.interview == self.interview)
+				& (interview_feedback.docstatus == 1)
+				& (interview_feedback.average_rating.isnotnull())
+			)
 			.select(Avg(interview_feedback.average_rating).as_("average"))
 		)
 		data = query.run(as_dict=True)
@@ -79,6 +81,7 @@ class InterviewFeedback(Document):
 		interview = frappe.get_doc("Interview", self.interview)
 		interview.db_set("average_rating", average_rating)
 		interview.notify_update()
+
 
 @frappe.whitelist()
 def get_applicable_interviewers(interview: str) -> list[str]:

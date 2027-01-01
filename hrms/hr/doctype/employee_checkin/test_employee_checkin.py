@@ -3,6 +3,7 @@
 
 from datetime import datetime, timedelta
 from unittest.mock import patch
+
 import frappe
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import (
@@ -46,22 +47,35 @@ class TestEmployeeCheckin(FrappeTestCase):
 			).insert()
 
 		self.patchers = [
-            patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_date_time", lambda self: None),
-            patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_check_leave_on_same_day", lambda self: None),
-            patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_same_consecutive_logs", lambda self: None),
-            patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_current_day_checkin", lambda self: None),
-            patch("hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_previous_date_logs", lambda self: None),
-        ]
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_date_time",
+				lambda self: None,
+			),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_check_leave_on_same_day",
+				lambda self: None,
+			),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_same_consecutive_logs",
+				lambda self: None,
+			),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_current_day_checkin",
+				lambda self: None,
+			),
+			patch(
+				"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.validate_previous_date_logs",
+				lambda self: None,
+			),
+		]
 		# Start all patchers.
 		for patcher in self.patchers:
 			patcher.start()
-
 
 	def tearDown(self):
 		# Stop all patchers.
 		for patcher in self.patchers:
 			patcher.stop()
-
 
 	def test_geolocation_tracking(self):
 		employee = make_employee("test_add_log_based_on_employee_field@example.com")
@@ -105,7 +119,7 @@ class TestEmployeeCheckin(FrappeTestCase):
 		time_now = now_datetime().replace(microsecond=0)
 		employee_checkin = add_log_based_on_employee_field("3344", time_now, "mumbai_first_floor", "IN")
 		self.assertEqual(employee_checkin.employee, employee.name)
-		self.assertEqual(employee_checkin.time.strftime("%Y-%m-%d %H:%M:%S"), time_now)
+		self.assertEqual(employee_checkin.time, time_now)
 		self.assertEqual(employee_checkin.device_id, "mumbai_first_floor")
 		self.assertEqual(employee_checkin.log_type, "IN")
 
@@ -165,7 +179,6 @@ class TestEmployeeCheckin(FrappeTestCase):
 		# Link check-ins to attendance
 		self.link_checkins_to_attendance(employee)
 
-
 		attendance_date = str(logs[0].time).split(" ")[0]
 		attendance = frappe.get_doc("Attendance", {"employee": employee, "attendance_date": attendance_date})
 
@@ -177,7 +190,10 @@ class TestEmployeeCheckin(FrappeTestCase):
 		# Check if the check-ins are unlinked
 		for log in logs:
 			log.reload()
-			self.assertFalse(log.attendance, msg="Attendance should be unlinked (None or empty), but found: %r" % log.attendance)
+			self.assertFalse(
+				log.attendance,
+				msg="Attendance should be unlinked (None or empty), but found: %r" % log.attendance,
+			)
 
 	def test_calculate_working_hours(self):
 		check_in_out_type = [
@@ -247,7 +263,10 @@ class TestEmployeeCheckin(FrappeTestCase):
 		timestamp = datetime.combine(date, get_time("13:00:00"))
 		log = make_checkin(employee, timestamp)
 		self.assertEqual(log.shift, shift_type.name)
-		with patch("hrms.hr.doctype.employee_checkin.employee_checkin.get_actual_start_end_datetime_of_shift", return_value=None):
+		with patch(
+			"hrms.hr.doctype.employee_checkin.employee_checkin.get_actual_start_end_datetime_of_shift",
+			return_value=None,
+		):
 			# should not fetch this shift beyond allowed time
 			timestamp = datetime.combine(date, get_time("13:01:00"))
 			log = make_checkin(employee, timestamp)
@@ -277,7 +296,10 @@ class TestEmployeeCheckin(FrappeTestCase):
 		log = make_checkin(employee, timestamp)
 		self.assertEqual(log.shift, shift2.name)
 
-		with patch("hrms.hr.doctype.employee_checkin.employee_checkin.get_actual_start_end_datetime_of_shift", return_value=None):
+		with patch(
+			"hrms.hr.doctype.employee_checkin.employee_checkin.get_actual_start_end_datetime_of_shift",
+			return_value=None,
+		):
 			# log after end date
 			timestamp = datetime.combine(add_days(date, 16), get_time("12:45:00"))
 			log = make_checkin(employee, timestamp)
@@ -436,7 +458,10 @@ class TestEmployeeCheckin(FrappeTestCase):
 
 		# shift assigned for a single day
 		make_shift_assignment(shift_type.name, employee, date, date)
-		with patch("hrms.hr.doctype.employee_checkin.employee_checkin.get_actual_start_end_datetime_of_shift", return_value=None):
+		with patch(
+			"hrms.hr.doctype.employee_checkin.employee_checkin.get_actual_start_end_datetime_of_shift",
+			return_value=None,
+		):
 			# shift not fetched in today's shift margin
 			log = make_checkin(employee, datetime.combine(date, get_time("00:30:00")))
 			self.assertIsNone(log.shift)

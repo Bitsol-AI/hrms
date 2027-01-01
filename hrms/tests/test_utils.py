@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import frappe
 from frappe.utils import add_months, get_first_day, get_last_day, getdate, now_datetime
 
@@ -153,3 +155,35 @@ def create_job_applicant(**args):
 
 def get_email_by_subject(subject: str) -> str | None:
 	return frappe.db.exists("Email Queue", {"message": ("like", f"%{subject}%")})
+
+
+def allow_checkins_at_any_time(test_case):
+	"""Lets a test create check-ins at fixed times, whatever the time is when the test runs.
+
+	Employee Checkin only accepts logs for the current day that are not in the future.
+	"""
+	for validation in (
+		"validate_date_time",
+		"validate_previous_date_logs",
+		"validate_check_leave_on_same_day",
+		"validate_current_day_checkin",
+		"validate_same_consecutive_logs",
+	):
+		patcher = patch(
+			f"hrms.hr.doctype.employee_checkin.employee_checkin.EmployeeCheckin.{validation}",
+			lambda self: None,
+		)
+		patcher.start()
+		test_case.addCleanup(patcher.stop)
+
+
+def create_email_template(name, subject=None):
+	if not frappe.db.exists("Email Template", name):
+		frappe.get_doc(
+			{
+				"doctype": "Email Template",
+				"name": name,
+				"subject": subject or name,
+				"response": name,
+			}
+		).insert(ignore_permissions=True)

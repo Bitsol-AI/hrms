@@ -16,6 +16,9 @@ bench init --skip-assets --frappe-path ~/frappe --python "$(which python)" frapp
 mkdir ~/frappe-bench/sites/test_site
 cp -r "${GITHUB_WORKSPACE}/.github/helper/site_config.json" ~/frappe-bench/sites/test_site/
 
+# The MariaDB 11.8 client requires SSL by default, but the CI database server does not offer it.
+printf '[client]\nskip-ssl\n' > ~/.my.cnf
+
 mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
 mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
 
@@ -43,14 +46,18 @@ sed -i 's/redis_socketio:/# redis_socketio:/g' Procfile
 bench get-app payments --branch ${BRANCH_TO_CLONE%"-hotfix"}
 bench get-app https://github.com/Bitsol-Technologies/erpnext --branch "$BRANCH_TO_CLONE" --resolve-deps
 bench get-app https://github.com/frappe/lending --branch ${BRANCH_TO_CLONE%"-hotfix"}
+# hrms imports fcm_notification for push notifications
+bench get-app https://github.com/Bitsol-AI/erpnext_fcm
 bench get-app hrms "${GITHUB_WORKSPACE}"
 
 bench setup requirements --dev
-bench pip install firebase_admin
-bench pip install google-auth google-auth-oauthlib google-api-python-client google-apps-meet
+# Packages that hrms and fcm_notification import but do not declare. Listing frappe makes pip keep
+# its version pins. dropbox 11, pinned by our frappe, needs pkg_resources, which setuptools 82 removed.
+bench pip install -e ./apps/frappe "setuptools<82" firebase_admin google-apps-meet
 bench start &>> ~/frappe-bench/bench_start.log &
 CI=Yes bench build --app frappe &
 bench --site test_site reinstall --yes
 
 bench --verbose --site test_site install-app lending
+bench --verbose --site test_site install-app fcm_notification
 bench --verbose --site test_site install-app hrms

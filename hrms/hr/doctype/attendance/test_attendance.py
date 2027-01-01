@@ -25,7 +25,7 @@ from hrms.hr.doctype.attendance.attendance import (
 	get_unmarked_days,
 	mark_attendance,
 )
-from hrms.tests.test_utils import get_first_sunday
+from hrms.tests.test_utils import allow_checkins_at_any_time, get_first_sunday
 
 test_records = frappe.get_test_records("Attendance")
 
@@ -226,6 +226,7 @@ class TestAttendance(FrappeTestCase):
 		from hrms.hr.doctype.employee_checkin.test_employee_checkin import make_checkin
 		from hrms.hr.doctype.shift_type.test_shift_type import setup_shift_type
 
+		allow_checkins_at_any_time(self)
 		shift = setup_shift_type(shift_type="Test Duplicate", start_time="08:00:00", end_time="17:00:00")
 		employee = make_employee("test_duplicate@attendance.com", default_shift=shift.name)
 		mark_attendance(employee, getdate(), "Half Day", shift=shift.name, half_day_status="Absent")

@@ -219,13 +219,11 @@ doc_events = {
 # ---------------
 
 scheduler_events = {
-	"all": [
-	],
+	"all": [],
 	"hourly": [
 		"hrms.hr.doctype.daily_work_summary_group.daily_work_summary_group.trigger_emails",
 	],
 	"hourly_long": [
-		# "hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",
 		# "hrms.hr.doctype.shift_type.shift_type.process_auto_attendance_for_all_shifts",
 		"hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation",
 		"hrms.hr.doctype.employee_checkin.employee_checkin.check_today_checkins",
@@ -253,9 +251,9 @@ scheduler_events = {
 		"*/15 * * * *": ["hrms.hr.doctype.shift_type.shift_type.notify_employees_to_checkin_or_checkout"],
 		"0 10 * * *": ["hrms.hr.doctype.work_from_home.work_from_home.send_wfh_feedback_forms"],
 		"0 8 * * *": [
-      		"hrms.hr.doctype.employee_checkin.employee_checkin.send_daily_compliance_report",
-            "hrms.hr.doctype.interview.interview.send_interview_reminder",
-        ],
+			"hrms.hr.doctype.employee_checkin.employee_checkin.send_daily_compliance_report",
+			"hrms.hr.doctype.interview.interview.send_interview_reminder",
+		],
 		"0 9 * * *": [
 			"hrms.hr.doctype.employee_checkin.employee_checkin.send_yesterday_compliance_report_to_slack",
 			"hrms.controllers.employee_reminders.send_work_anniversary_reminders",
@@ -264,7 +262,9 @@ scheduler_events = {
 		"1 9 * * 1": ["hrms.hr.doctype.employee_checkin.employee_checkin.send_leave_report_to_HR"],
 		"2 9 * * 1": ["hrms.hr.doctype.employee_checkin.employee_checkin.send_wfh_report_to_HR"],
 		"3 9 * * 1": ["hrms.hr.doctype.employee_checkin.employee_checkin.send_weekly_time_report"],
-		"4 9 * * 1": ["hrms.hr.doctype.employee_checkin.employee_checkin.send_weekly_compliance_report_to_HR"],
+		"4 9 * * 1": [
+			"hrms.hr.doctype.employee_checkin.employee_checkin.send_weekly_compliance_report_to_HR"
+		],
 	},
 }
 
