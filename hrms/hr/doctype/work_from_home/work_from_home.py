@@ -6,8 +6,9 @@ import datetime
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import flt
+from frappe.utils import cint, date_diff, flt, getdate
 
+from erpnext.setup.doctype.employee.employee import get_holiday_list_for_employee
 
 
 @frappe.whitelist()
@@ -19,27 +20,39 @@ def get_number_of_wfh_days(
 	half_day_date: datetime.date | str | None = None,
 	holiday_list: str | None = None,
 ) -> float:
-	from frappe.utils import add_days, cint, date_diff, getdate
+	"""Return the number of WFH days between two dates, without holidays and counting a half day as 0.5"""
+	if getdate(to_date) < getdate(from_date):
+		return 0  # the form calls this while the dates are still being changed
 
-	"""Returns number of leave days between 2 dates after considering half day and holidays
-	(Based on the include_holiday setting in Leave Type)"""
-	number_of_days = 0
-	if cint(half_day) == 1:
-		if getdate(from_date) == getdate(to_date):
-			number_of_days = 0.5
-		elif half_day_date and getdate(from_date) <= getdate(half_day_date) <= getdate(to_date):
-			number_of_days = date_diff(to_date, from_date) + 0.5
-		else:
-			number_of_days = date_diff(to_date, from_date) + 1
-	else:
-		number_of_days = date_diff(to_date, from_date) + 1
-	from hrms.hr.doctype.leave_application.leave_application import get_holidays
-	number_of_days = flt(number_of_days) - flt(
-		get_holidays(employee, from_date, to_date, holiday_list=holiday_list)
-	)
+	number_of_days = count_wfh_days(employee, from_date, to_date, half_day, half_day_date, holiday_list)
 	if number_of_days == 0:
-		frappe.throw(_("The day(s) on which you are applying for work from home are holidays."))
+		throw_only_holidays()
 	return number_of_days
+
+
+def count_wfh_days(
+	employee, from_date, to_date, half_day=None, half_day_date=None, holiday_list=None
+) -> float:
+	from hrms.hr.doctype.leave_application.leave_application import get_holidays
+
+	number_of_days = date_diff(to_date, from_date) + 1
+	if cint(half_day):
+		is_single_day = getdate(from_date) == getdate(to_date)
+		if is_single_day or (
+			half_day_date and getdate(from_date) <= getdate(half_day_date) <= getdate(to_date)
+		):
+			number_of_days -= 0.5
+
+	holiday_list = holiday_list or get_holiday_list_for_employee(employee, raise_exception=False)
+	if holiday_list:
+		number_of_days -= flt(get_holidays(employee, from_date, to_date, holiday_list=holiday_list))
+
+	# a half day on a holiday would otherwise give -0.5
+	return max(flt(number_of_days), 0)
+
+
+def throw_only_holidays():
+	frappe.throw(_("The day(s) on which you are applying for work from home are holidays."))
 
 
 class WorkFromHome(Document):
@@ -47,6 +60,23 @@ class WorkFromHome(Document):
 		self.validate_same_day_wfh()
 		self.validate_leave_on_same_day()
 		self.half_day_wfh_scenarios()
+		self.set_total_days()
+
+	def set_total_days(self):
+		"""Count the days here, as the mobile app sends a total that includes weekends and holidays."""
+		if not (self.from_date and self.to_date):
+			return  # the mandatory field check reports this
+
+		# older requests with wrong dates must still be possible to reject
+		is_closed = self.status in ("Rejected", "Cancelled")
+		if getdate(self.to_date) < getdate(self.from_date) and not is_closed:
+			frappe.throw(_("To Date cannot be before From Date."))
+
+		self.total_days = count_wfh_days(
+			self.employee, self.from_date, self.to_date, self.half_day, self.half_day_date
+		)
+		if not self.total_days and not is_closed:
+			throw_only_holidays()
 
 	def validate_same_day_wfh(self):
 		"""Validate if a WFH already exists for the same employee on the same date."""
@@ -195,5 +225,3 @@ def send_wfh_feedback_forms():
 
 def get_sender_email() -> str | None:
 	return frappe.db.get_single_value("HR Settings", "sender_email")
-
-
